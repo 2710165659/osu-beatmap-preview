@@ -127,12 +127,8 @@ pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
             path.display()
         )));
     }
-    if bid.is_empty() && candidates.len() != 1 {
-        return Err(PreviewError::new(format!(
-            "--bid is required when --osz-file {} contains multiple top-level .osu beatmap files ({})",
-            path.display(), candidates.len()
-        )));
-    }
+    let candidate_count = candidates.len();
+    let multiple_without_bid = bid.is_empty() && candidate_count != 1;
 
     let wanted = bid.trim().parse::<u64>().ok();
     let mut seen = Vec::new();
@@ -148,14 +144,20 @@ pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
             }
         };
         let id = beatmap_id(&beatmap);
-        seen.push(match id {
-            Some(id) => format!("{name} (BeatmapID={id})"),
-            None => format!("{name} (BeatmapID=none)"),
-        });
+        seen.push(format_candidate(&name, &beatmap, id));
         // 唯一谱面仍须解析成功；没有有效 BeatmapID 时允许按文件名回退命名。
-        if bid.is_empty() || (wanted.is_some() && id == wanted) {
+        if !multiple_without_bid && (bid.is_empty() || (wanted.is_some() && id == wanted)) {
             return Ok(bytes);
         }
+    }
+
+    if multiple_without_bid && !seen.is_empty() {
+        return Err(PreviewError::new(format!(
+            "--bid is required when --osz-file {} contains multiple top-level .osu beatmap files ({}); available difficulties: {}",
+            path.display(),
+            candidate_count,
+            seen.join(", ")
+        )));
     }
 
     if seen.is_empty() {
@@ -170,6 +172,28 @@ pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
         path.display(),
         seen.join(", ")
     )))
+}
+
+/// 生成错误信息中的难度候选项，尽量同时显示文件名、版本名和谱面 ID。
+fn format_candidate(name: &str, beatmap: &Beatmap, id: Option<u64>) -> String {
+    let version = beatmap
+        .metadata
+        .get("Version")
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let title = beatmap
+        .metadata
+        .get("Title")
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let label = match (title, version) {
+        (Some(title), Some(version)) => format!("{title} [{version}]"),
+        (None, Some(version)) => version.to_string(),
+        (Some(title), None) => title.to_string(),
+        (None, None) => "unknown difficulty".to_string(),
+    };
+    let id = id.map_or_else(|| "none".to_string(), |id| id.to_string());
+    format!("{name} ({label}, BeatmapID={id})")
 }
 
 /// 请求、产物与日志使用的谱面 ID。
@@ -357,6 +381,27 @@ mod tests {
         let path = write_temp("fixture.osz", &bytes);
         let matched = load_local_osz(&path, "200").unwrap();
         assert_eq!(parse(&matched).metadata.get("Version"), Some("Hard"));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// 省略 bid 时列出压缩包内可选择的难度信息。
+    #[test]
+    fn osz_without_bid_reports_available_difficulties() {
+        let bytes = osz_bytes(&[
+            ("Easy.osu", osu_text(Some(100), "Easy")),
+            ("Hard.osu", osu_text(Some(200), "Hard")),
+        ]);
+        let path = write_temp("fixture.osz", &bytes);
+        let error = load_local_osz(&path, "").unwrap_err().to_string();
+        assert!(error.contains("--bid is required"), "{error}");
+        assert!(
+            error.contains("Easy.osu (Test [Easy], BeatmapID=100)"),
+            "{error}"
+        );
+        assert!(
+            error.contains("Hard.osu (Test [Hard], BeatmapID=200)"),
+            "{error}"
+        );
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
