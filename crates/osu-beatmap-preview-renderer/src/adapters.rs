@@ -4,7 +4,7 @@
 pub trait SurfaceHost {
     fn resize(&mut self, width: u32, height: u32);
 }
-/// 平台输入事件的最小抽象，具体 GUI/移动端自行映射。
+/// 平台输入事件的最小抽象，由宿主自行映射。
 pub trait InputHost {
     fn pointer_down(&mut self, x: f32, y: f32);
     fn key_down(&mut self, key: &str);

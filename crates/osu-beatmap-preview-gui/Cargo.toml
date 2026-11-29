@@ -1,9 +1,0 @@
-[package]
-name = "osu-beatmap-preview-gui"
-version.workspace = true
-edition.workspace = true
-publish = false
-
-[dependencies]
-osu-beatmap-preview-core = { path = "../osu-beatmap-preview-core" }
-osu-beatmap-preview-renderer = { path = "../osu-beatmap-preview-renderer" }

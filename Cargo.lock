@@ -1283,22 +1283,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "osu-beatmap-preview-gui"
-version = "1.6.1"
-dependencies = [
- "osu-beatmap-preview-core",
- "osu-beatmap-preview-renderer",
-]
-
-[[package]]
-name = "osu-beatmap-preview-mobile"
-version = "1.6.1"
-dependencies = [
- "osu-beatmap-preview-core",
- "osu-beatmap-preview-renderer",
-]
-
-[[package]]
 name = "osu-beatmap-preview-renderer"
 version = "1.6.1"
 dependencies = [

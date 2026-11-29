@@ -2,7 +2,7 @@
 //!
 //! 只做「谱面字段 + 纯字符串」的换算：去压缩包里找哪些条目、条目名怎么归一化、
 //! 扩展名怎么取全由这里决定；不读文件、不认识 ZIP 实现，CLI、Web 后端
-//! （`backend/zip.js` 由契约测试钉住同一套规则）与 GUI/移动端共用同一份策略。
+//! （`backend/zip.js` 由契约测试钉住同一套规则）共用同一份策略。
 //!
 //! 用法：解析出 [`crate::Beatmap`] 后调用 [`BeatmapMedia::from_beatmap`] 得到
 //! `audio` / `background` / `samples` 三类条目，宿主按自己的方式解包取条目。
