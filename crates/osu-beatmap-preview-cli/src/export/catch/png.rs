@@ -299,6 +299,7 @@ fn render_grid(
     )?;
     deadline.check()?;
     let chart_end_time = hit_objects.iter().map(|h| h.end_time).max().unwrap().max(1);
+    let chart_end_time = expanded_chart_end_time(chart_end_time, &render_objects);
     let chart_end_time = replay.map_or(chart_end_time, |(prepared, _)| {
         chart_end_time.max(prepared.last_end.ceil() as i64)
     });
@@ -363,6 +364,13 @@ fn render_grid(
     Ok(output_path.to_path_buf())
 }
 
+/// 展开对象保留小数毫秒，整谱终点向上取整，避免尾果被整数窗口裁掉。
+fn expanded_chart_end_time(chart_end_time: i64, render_objects: &[RenderObject]) -> i64 {
+    render_objects.iter().fold(chart_end_time, |end, object| {
+        end.max(object.event_time_or_start().ceil() as i64)
+    })
+}
+
 /// 将渲染对象裁剪进渲染窗口并平移到窗口起点。
 ///
 /// 渲染对象都是单点事件，窗口外的直接取舍即可；整谱模式窗口覆盖全部对象，
@@ -421,15 +429,18 @@ mod tests {
 
     #[test]
     fn full_chart_window_shifts_every_object_without_dropping() {
+        let mut tail = fruit(120_818);
+        tail.event_time = Some(120_818.118_644_067_79);
+        let mut render_objects = vec![fruit(1_000), tail];
         let window = PngWindow {
             start_ms: 1_000,
-            end_ms: 5_000,
+            end_ms: expanded_chart_end_time(120_818, &render_objects),
         };
-        let mut render_objects = vec![fruit(1_000), fruit(4_500)];
+        assert_eq!(window.end_ms, 120_819);
 
         window_render_objects(&mut render_objects, window);
 
         let times: Vec<i64> = render_objects.iter().map(|ro| ro.start_time).collect();
-        assert_eq!(times, vec![0, 3_500]);
+        assert_eq!(times, vec![0, 119_818]);
     }
 }
