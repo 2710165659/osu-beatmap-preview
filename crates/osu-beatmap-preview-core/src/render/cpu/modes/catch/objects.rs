@@ -792,15 +792,13 @@ fn apply_hyper_dash(render_objects: &mut [RenderObject], circle_size: f64) {
 // ─── 滑条时间 ───
 
 fn catch_resolve_slider_timing(start_time: i64, timing_points: &[TimingPoint]) -> (f64, f64) {
-    let mut beat_length = DEFAULT_BEAT_LENGTH;
+    // TimingPointAt 在首条红线之前回退到首条红线；SV 仍只应用已到达的控制点。
+    let mut beat_length = timing_points
+        .iter()
+        .find(|point| point.uninherited)
+        .map_or(DEFAULT_BEAT_LENGTH, |point| point.beat_length);
     let mut slider_velocity = 1.0;
 
-    for point in timing_points {
-        if point.time > 0.0 {
-            break;
-        }
-        apply_timing_state(point, &mut beat_length, &mut slider_velocity);
-    }
     for point in timing_points {
         if point.time > start_time as f64 {
             break;
@@ -823,6 +821,33 @@ fn apply_timing_state(point: &TimingPoint, beat_length: &mut f64, slider_velocit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_redline_fallback_preserves_stream_timing_and_banana_positions() {
+        // 4349536 的开头滑条位于首条红线之前。提前同一条红线应得到相同事件和随机序列。
+        let text = "osu file format v14\n[General]\nMode:2\n[Difficulty]\nCircleSize:4.3\nSliderMultiplier:2.24\nSliderTickRate:2\n[TimingPoints]\n2344,254.237288135593,4,2,1,45,1,0\n[HitObjects]\n112,320,1327,6,0,B|224:320|224:320|112:0,1,448\n400,320,1899,1,0\n256,192,116877,12,0,120246\n";
+        let build = |text: &str| {
+            let map = crate::parse_beatmap_bytes(text.as_bytes()).unwrap();
+            build_catch_render_objects(
+                &map,
+                map.hit_objects.as_catch().unwrap(),
+                None,
+                &effective_difficulty(&map, None),
+                false,
+            )
+            .unwrap()
+        };
+        let actual = build(text);
+        let expected = build(&text.replace("2344,254.", "0,254."));
+        let tail = actual.iter().rfind(|object| object.source_id == 0).unwrap();
+        assert!((tail.event_time_or_start() - 1835.474576271186).abs() < 1e-9);
+        assert_eq!(actual.len(), expected.len());
+        for (actual, expected) in actual.iter().zip(&expected) {
+            assert_eq!(actual.object_type, expected.object_type);
+            assert_eq!(actual.event_time, expected.event_time);
+            assert_eq!(actual.x, expected.x);
+        }
+    }
 
     fn fruit(x: f64, time: i64) -> RenderObject {
         RenderObject {
