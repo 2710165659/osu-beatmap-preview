@@ -526,18 +526,26 @@ pub(crate) fn render_object_frame_with_skin(
         );
     }
 
-    // 判定线（接手所在高度）
+    // 判定线（接手所在高度）；使用皮肤接盘时不绘制程序化水平线
+    let has_catcher_skin = catcher.is_some()
+        && skin.is_some_and(|skin| {
+            skin.catch.catcher_idle.is_some()
+                || skin.catch.catcher_fail.is_some()
+                || skin.catch.catcher_kiai.is_some()
+        });
     let judgement_y = layout.playfield_top
         + crate::render::cpu::modes::catch::constants::STABLE_CATCHER_Y * layout.playfield_scale;
-    let judgement_y_px = rhe(judgement_y);
-    let line_height = crate::render::geometry::scale_stroke_px(2.0, layout.render_scale);
-    frame.set_rect_size(
-        rhe(playfield_left),
-        judgement_y_px,
-        rhe(playfield_right) - rhe(playfield_left),
-        line_height,
-        layout.judgement_line_color,
-    );
+    if !has_catcher_skin {
+        let judgement_y_px = rhe(judgement_y);
+        let line_height = crate::render::geometry::scale_stroke_px(2.0, layout.render_scale);
+        frame.set_rect_size(
+            rhe(playfield_left),
+            judgement_y_px,
+            rhe(playfield_right) - rhe(playfield_left),
+            line_height,
+            layout.judgement_line_color,
+        );
+    }
 
     if let Some(catcher) = catcher {
         catcher.draw_notes_cpu_with_skin(&mut frame, snapshot_time, layout, skin);

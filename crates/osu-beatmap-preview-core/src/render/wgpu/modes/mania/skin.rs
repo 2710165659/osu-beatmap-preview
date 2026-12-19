@@ -27,6 +27,40 @@ fn frame_from(
     anim.frame_at(time_ms, fps, mode)
 }
 
+pub(crate) fn draw_barlines(
+    scene: &mut impl OverlayCanvas,
+    resolved: &ManiaResolvedSkin,
+    positions: &[f64],
+    snapshot: f64,
+    ppu: f64,
+) {
+    if resolved.barline_height <= 0.0 || resolved.barline_color[3] == 0 {
+        return;
+    }
+    let l = &resolved.layout;
+    let height = ((resolved.barline_height * resolved.unit_scale).round() as i64)
+        .clamp(1, l.playfield_height.max(1));
+    let range = (l.playfield_height + height) as f64 / ppu;
+    let first = positions.partition_point(|&pos| pos < snapshot - range);
+    for &pos in &positions[first..] {
+        if pos > snapshot + range {
+            break;
+        }
+        let y = resolved.y_at(pos, snapshot, ppu) - height / 2;
+        let top = y.max(l.playfield_top);
+        let bottom = (y + height).min(l.playfield_top + l.playfield_height);
+        if bottom > top {
+            scene.fill_rect_size(
+                l.playfield_left + l.left_panel_width,
+                top,
+                l.lane_area_width,
+                bottom - top,
+                resolved.barline_color,
+            );
+        }
+    }
+}
+
 /// 绘制 Mania 舞台背景, 列底色, 列分隔线, 左右/底边框和判定线.
 pub(crate) fn draw_stage_background(
     scene: &mut impl OverlayCanvas,
@@ -244,14 +278,15 @@ pub(crate) fn draw_keys(
 
         if let Some(sprite) = key_sprite {
             let [_, sh] = sprite.logical_size();
-            let h = sh * resolved.unit_scale;
+            // 按键仅横向铺满列宽, 纵向使用皮肤贴图的 768 基准而非 ini 的 480 坐标.
+            let h = sh * (l.playfield_height as f32 / 768.0);
             let (y, origin_y, size_h) = if resolved.upside_down {
                 let flip = if resolved.key_flip_when_upside_down {
                     -1.0
                 } else {
                     1.0
                 };
-                (top as f32, 0.0, h * flip)
+                (top as f32, if flip < 0.0 { 1.0 } else { 0.0 }, h * flip)
             } else {
                 (bottom as f32, 1.0, h)
             };
@@ -455,13 +490,18 @@ pub(crate) fn draw_note_scene(
             let h = note_sprite_height(tail_sprite, col_w, resolved);
             let alpha = cover_alpha(hidden, resolved, y_end, tint[3]);
             if alpha > 0 {
-                let tail_origin_y = if resolved.upside_down { 0.0 } else { 1.0 };
+                // 长条尾部在常规下落时垂直翻转并使底边贴合 y_end（兼容缺失 noteT 回退到 noteH 的皮肤）.
+                let tail_origin_y = if resolved.upside_down && flip_y > 0.0 {
+                    1.0
+                } else {
+                    0.0
+                };
                 scene.skin_sprite_clipped(
                     tail_sprite,
                     SpriteSpec {
                         position: [cx, y_end as f32],
                         origin: [0.5, tail_origin_y],
-                        size: [col_w, h * flip_y],
+                        size: [col_w, -h * flip_y],
                         rotation: 0.0,
                         color: [tint[0], tint[1], tint[2], alpha],
                         additive: false,
@@ -483,7 +523,11 @@ pub(crate) fn draw_note_scene(
         let h = note_sprite_height(sprite, col_w, resolved);
         let alpha = cover_alpha(hidden, resolved, y_start, tint[3]);
         if alpha > 0 {
-            let origin_y = if resolved.upside_down { 0.0 } else { 1.0 };
+            let origin_y = if resolved.upside_down && flip_y > 0.0 {
+                0.0
+            } else {
+                1.0
+            };
             scene.skin_sprite_clipped(
                 sprite,
                 SpriteSpec {

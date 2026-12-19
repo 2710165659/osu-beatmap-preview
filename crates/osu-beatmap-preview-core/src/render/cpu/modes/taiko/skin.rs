@@ -50,10 +50,53 @@ pub(crate) fn draw_track_background(
     let row_height = layout.row_height;
     let center_y = gif_row_center_y(0, layout) as f32;
 
-    if let Some(bar_left) = taiko.and_then(|taiko| taiko.bar_left.as_ref()) {
-        let pos = [left as f32 + panel_width as f32 * 0.5, center_y];
-        let size = [panel_width as f32, row_height as f32];
-        target.skin_sprite(bar_left, centered(pos, size));
+    let bar_left_sprite = taiko.and_then(|taiko| taiko.bar_left.as_ref());
+    let bar_left_width = bar_left_sprite.map(|sprite| {
+        let [bw, bh] = sprite.logical_size();
+        bw * (row_height as f32 / bh.max(1.0))
+    });
+
+    let track_left = left + panel_width;
+    let right_end = track_left + layout.right_panel_width;
+    if let Some(bar_right) = taiko.and_then(|taiko| taiko.bar_right.as_ref()) {
+        // 若 bar_left 保持宽高比后窄于 panel_width, 右侧轨道向左延伸以避免缝隙.
+        let right_start = bar_left_width
+            .map(|w| (left as f32 + w).min(track_left as f32))
+            .unwrap_or(track_left as f32);
+        let width = (right_end as f32 - right_start).max(1.0);
+        let pos = [right_start + width * 0.5, center_y];
+        target.skin_sprite(bar_right, centered(pos, [width, row_height as f32]));
+    } else {
+        target.fill_rect_size(
+            track_left,
+            top,
+            layout.right_panel_width,
+            row_height,
+            layout.track_background_color,
+        );
+        let edge =
+            crate::render::geometry::scale_stroke_px(1.0, layout.render_scale).clamp(1, row_height);
+        target.fill_rect_size(
+            track_left,
+            top,
+            layout.right_panel_width,
+            edge,
+            layout.track_edge_color,
+        );
+        target.fill_rect_size(
+            track_left,
+            top + row_height - edge,
+            layout.right_panel_width,
+            edge,
+            layout.track_edge_color,
+        );
+    }
+
+    if let Some(bar_left) = bar_left_sprite {
+        let width = bar_left_width.unwrap_or(panel_width as f32);
+        let mut spec = centered([left as f32, center_y], [width, row_height as f32]);
+        spec.origin = [0.0, 0.5];
+        target.skin_sprite(bar_left, spec);
     } else {
         target.fill_rect_size(left, top, panel_width, row_height, [30, 30, 30, 255]);
         let stripe = ((panel_width as f64 * 0.12) as i64).max(2);
@@ -82,40 +125,6 @@ pub(crate) fn draw_track_background(
             line_w,
             (2.0 * drum_radius).round() as i64,
             [180, 165, 135, 255],
-        );
-    }
-
-    let track_left = left + panel_width;
-    if let Some(bar_right) = taiko.and_then(|taiko| taiko.bar_right.as_ref()) {
-        let pos = [
-            track_left as f32 + layout.right_panel_width as f32 * 0.5,
-            center_y,
-        ];
-        let size = [layout.right_panel_width as f32, row_height as f32];
-        target.skin_sprite(bar_right, centered(pos, size));
-    } else {
-        target.fill_rect_size(
-            track_left,
-            top,
-            layout.right_panel_width,
-            row_height,
-            layout.track_background_color,
-        );
-        let edge =
-            crate::render::geometry::scale_stroke_px(1.0, layout.render_scale).clamp(1, row_height);
-        target.fill_rect_size(
-            track_left,
-            top,
-            layout.right_panel_width,
-            edge,
-            layout.track_edge_color,
-        );
-        target.fill_rect_size(
-            track_left,
-            top + row_height - edge,
-            layout.right_panel_width,
-            edge,
-            layout.track_edge_color,
         );
     }
 
@@ -154,33 +163,46 @@ pub(crate) fn draw_note_sprite(
         return true;
     }
     let taiko = &skin.taiko;
-    let base = if is_strong {
-        taiko.big_circle.as_ref().or(taiko.hit_circle.as_ref())
+    let base_scale = |sprite: &SkinSprite, is_big_asset: bool| {
+        let [w, h] = sprite.logical_size();
+        // 大音符贴图本身已是放大尺寸时, 按大音符基准换算以避免二次放大.
+        if is_big_asset && w.max(h) > 140.0 {
+            diameter / (TAIKO_NOTE_BASE_PX * BIG_NOTE_SCALE as f32)
+        } else {
+            diameter / TAIKO_NOTE_BASE_PX
+        }
+    };
+    let (base, base_is_big) = if is_strong {
+        match taiko.big_circle.as_ref() {
+            Some(sprite) => (Some(sprite), true),
+            None => (taiko.hit_circle.as_ref(), false),
+        }
     } else {
-        taiko.hit_circle.as_ref()
+        (taiko.hit_circle.as_ref(), false)
     };
     let Some(base) = base else {
         return false;
     };
-    let scale = diameter / TAIKO_NOTE_BASE_PX;
+    let scale = base_scale(base, base_is_big);
     target.skin_sprite(
         base,
         tinted_centered(position, sprite_size_by_scale(base, scale), rgb, alpha),
     );
-    let overlay = if is_strong {
-        taiko
-            .big_circle_overlay
-            .as_ref()
-            .or(taiko.hit_circle_overlay.as_ref())
+    let (overlay, overlay_is_big) = if is_strong {
+        match taiko.big_circle_overlay.as_ref() {
+            Some(sprite) => (Some(sprite), true),
+            None => (taiko.hit_circle_overlay.as_ref(), false),
+        }
     } else {
-        taiko.hit_circle_overlay.as_ref()
+        (taiko.hit_circle_overlay.as_ref(), false)
     };
     if let Some(overlay) = overlay {
+        let overlay_scale = base_scale(overlay, overlay_is_big);
         target.skin_sprite(
             overlay,
             tinted_centered(
                 position,
-                sprite_size_by_scale(overlay, scale),
+                sprite_size_by_scale(overlay, overlay_scale),
                 [255, 255, 255],
                 alpha,
             ),
@@ -350,14 +372,22 @@ pub(crate) fn draw_drum_press_skinned(
     if alpha <= 0.0 {
         return true;
     }
-    let scale = layout.row_height as f32 / TAIKO_BASE_HEIGHT as f32;
-    let [w, h] = sprite_size_by_scale(sprite, scale);
+    let scale = if let Some(bar_left) = skin.taiko.bar_left.as_ref() {
+        let [_, bh] = bar_left.logical_size();
+        layout.row_height as f32 / bh.max(1.0)
+    } else {
+        layout.row_height as f32 / TAIKO_BASE_HEIGHT as f32
+    };
     let drum_x = layout.playfield_left as f32 + layout.left_panel_width as f32 * 0.5;
+    let [w, h] = sprite_size_by_scale(sprite, scale);
     let center_y = gif_row_center_y(0, layout) as f32;
-    let size = [if right { -w } else { w }, h];
-    target.skin_sprite(
-        sprite,
-        tinted_centered([drum_x, center_y], size, [255, 255, 255], alpha),
-    );
+    let (size, origin_x) = if rim {
+        ([if right { w } else { -w }, h], 0.0)
+    } else {
+        ([if right { -w } else { w }, h], 1.0)
+    };
+    let mut spec = tinted_centered([drum_x, center_y], size, [255, 255, 255], alpha);
+    spec.origin = [origin_x, 0.5];
+    target.skin_sprite(sprite, spec);
     true
 }

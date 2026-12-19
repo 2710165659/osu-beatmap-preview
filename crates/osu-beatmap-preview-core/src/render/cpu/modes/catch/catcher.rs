@@ -434,7 +434,8 @@ impl CatcherPath {
             return false;
         };
 
-        let size_scale = ((layout.object_scale * 2.0).abs() * layout.playfield_scale) as f32;
+        // fruit-catcher-idle 基准宽度为 2 * CATCHER_BASE_SIZE, 按 object_scale 缩放以匹配实际接取宽度.
+        let size_scale = (layout.object_scale.abs() * layout.playfield_scale) as f32;
         let logical = sprite.logical_size();
         let width = logical[0] * size_scale;
         let height = logical[1] * size_scale;

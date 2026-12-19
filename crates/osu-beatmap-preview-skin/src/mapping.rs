@@ -86,12 +86,8 @@ fn map_standard(loader: &mut Loader<'_>, config: &SkinConfig) -> StandardSkinAss
         slider_start_circle_overlay: loader
             .sprite("sliderstartcircleoverlay")
             .or_else(|| hit_circle_overlay.clone()),
-        slider_end_circle: loader
-            .sprite("sliderendcircle")
-            .or_else(|| hit_circle.clone()),
-        slider_end_circle_overlay: loader
-            .sprite("sliderendcircleoverlay")
-            .or_else(|| hit_circle_overlay.clone()),
+        slider_end_circle: loader.sprite("sliderendcircle"),
+        slider_end_circle_overlay: loader.sprite("sliderendcircleoverlay"),
         slider_ball: loader.animation("sliderb"),
         slider_ball_nd: loader.sprite("sliderb-nd"),
         slider_ball_spec: loader.sprite("sliderb-spec"),

@@ -109,6 +109,7 @@ pub fn draw_slider_body(
         frame.w as i64,
         frame.h as i64,
         context.style,
+        context.custom_skin.as_deref(),
     );
     frame.alpha_composite(&layer.image, layer.offset.0, layer.offset.1);
 }
@@ -146,6 +147,7 @@ pub fn draw_cached_slider_body(
             context.frame_layout.frame_width,
             context.frame_layout.frame_height,
             context.style,
+            context.custom_skin.as_deref(),
         )
     });
 
@@ -171,6 +173,7 @@ pub fn render_slider_body_layer(
     frame_width: i64,
     frame_height: i64,
     style: crate::render::shared::standard::style::StandardRenderStyle,
+    skin: Option<&crate::skin::Skin>,
 ) -> CachedLayer {
     let scale = style.slider_supersample;
     let pad = (width + 4) as f64;
@@ -196,20 +199,51 @@ pub fn render_slider_body_layer(
         })
         .collect();
 
-    let inner_width = py_round(
-        width as f64
-            * (1.0 - crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BORDER_PORTION),
-    )
-    .max(1);
-    let body_alpha = py_round(
-        alpha_byte as f64 * crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BODY_ALPHA,
-    )
-    .clamp(0, 255) as u8;
-    // 边框颜色：使用 combo 颜色（与 C# Argon 的 AccentColour 一致）
-    // 轨道内部颜色：使用 Darken(4)（与 C# Argon 的 AccentColour.Darken(4) 一致）
-    // 注意：SliderBorder / SliderTrackOverride 不在当前 skin 配置中，以匹配 Argon 风格
-    let border_color = color;
-    let inner_color = darken(color, 4.0);
+    let border_portion = if skin.is_some() {
+        0.075
+    } else {
+        crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BORDER_PORTION
+    };
+    let effective_width = if skin.is_some() {
+        py_round(width as f64 * (0.91 / crate::render::cpu::modes::standard::constants::ARGON_SLIDER_WIDTH_RATIO)).max(1)
+    } else {
+        width
+    };
+    let inner_width = py_round(effective_width as f64 * (1.0 - border_portion)).max(1);
+    let body_alpha_ratio = if skin.is_some() {
+        0.7
+    } else {
+        crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BODY_ALPHA
+    };
+    let body_alpha = py_round(alpha_byte as f64 * body_alpha_ratio).clamp(0, 255) as u8;
+    let border_alpha = if skin.is_some() {
+        alpha_byte
+    } else {
+        body_alpha
+    };
+    // 边框与轨道颜色：有外部皮肤时遵循 skin.ini 的 SliderBorder / SliderTrackOverride
+    // （未指定 SliderBorder 时 Legacy 默认白色）；无外部皮肤时保持 Argon 风格。
+    let border_color = match skin {
+        Some(skin) => skin
+            .config
+            .colours
+            .slider_border
+            .map_or([255, 255, 255], |c| [c[0], c[1], c[2]]),
+        None => color,
+    };
+    let inner_color = skin
+        .and_then(|skin| skin.config.colours.slider_track_override)
+        .map_or_else(
+            || {
+                let amount = if skin.is_some_and(|s| s.config.general.slider_style == 1) {
+                    5.0
+                } else {
+                    4.0
+                };
+                darken(color, amount)
+            },
+            |c| [c[0], c[1], c[2]],
+        );
 
     if traceable {
         // TC：AccentColour=transparent，BorderColour=accent。
@@ -217,7 +251,7 @@ pub fn render_slider_body_layer(
         // 保留形状和尺寸并得到仅边框的外观。
         layer.stroke_polyline(
             &scaled_points,
-            (width * scale) as f64,
+            (effective_width * scale) as f64,
             [
                 border_color[0],
                 border_color[1],
@@ -237,12 +271,12 @@ pub fn render_slider_body_layer(
     } else {
         layer.stroke_polyline(
             &scaled_points,
-            (width * scale) as f64,
+            (effective_width * scale) as f64,
             [
                 border_color[0],
                 border_color[1],
                 border_color[2],
-                body_alpha,
+                border_alpha,
             ],
             true,
         );

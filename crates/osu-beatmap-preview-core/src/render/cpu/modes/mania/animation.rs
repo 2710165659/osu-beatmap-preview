@@ -18,7 +18,7 @@ use crate::render::text::{draw_text, render_text_sprite, text_size};
 use crate::render::visibility::{Flashlight, FlashlightKind, ManiaHidden, VisibilityTimeline};
 use crate::render::wgpu::modes::mania::layout::{LaneActivity, ManiaResolvedSkin};
 use crate::render::wgpu::modes::mania::skin::{
-    draw_keys, draw_lighting_effects, draw_note_scene, draw_stage_background,
+    draw_barlines, draw_keys, draw_lighting_effects, draw_note_scene, draw_stage_background,
 };
 use crate::skin::Skin;
 
@@ -121,6 +121,25 @@ pub struct ScrollMap {
 }
 
 impl ScrollMap {
+    pub(crate) fn barlines(&self, beatmap: &Beatmap, objects: &[ManiaHitObject]) -> Vec<f64> {
+        let Some(first) = objects.first() else {
+            return Vec::new();
+        };
+        let last = objects
+            .iter()
+            .map(|o| o.end_time)
+            .max()
+            .unwrap_or(first.start_time);
+        crate::render::timing::generate_measure_lines(
+            &beatmap.timing_points,
+            first.start_time,
+            last,
+        )
+        .into_iter()
+        .map(|line| self.position_at(line.time))
+        .collect()
+    }
+
     pub fn position_at(&self, time: f64) -> f64 {
         let index = self
             .starts
@@ -377,6 +396,9 @@ pub fn prepare_mania_gif_frames_with_skin(
     };
     let frame_renderer = ManiaFrameRenderer {
         layout,
+        barlines: resolved_skin
+            .as_ref()
+            .map_or_else(Vec::new, |_| scroll_map.barlines(beatmap, &hit_objects)),
         hit_objects,
         palette,
         hold_colors,
@@ -450,6 +472,7 @@ struct ManiaFrameRenderer {
     palette: Vec<Rgba>,
     hold_colors: Vec<Rgba>,
     scroll_map: ScrollMap,
+    barlines: Vec<f64>,
     pixels_per_scroll_unit: f64,
     pos_start: Vec<f64>,
     pos_end: Vec<f64>,
@@ -497,6 +520,13 @@ impl ManiaFrameRenderer {
                 })
                 .flatten();
             let mut skinned = SkinnedImg::new(&mut frame, Some(ext), snapshot_time);
+            draw_barlines(
+                &mut skinned,
+                resolved,
+                &self.barlines,
+                snapshot_pos,
+                self.pixels_per_scroll_unit,
+            );
             if resolved.keys_under_notes {
                 draw_keys(
                     &mut skinned,
@@ -519,9 +549,12 @@ impl ManiaFrameRenderer {
                     break;
                 }
                 let obj = &self.hit_objects[idx];
+                if snapshot_time >= obj.end_time {
+                    continue;
+                }
                 let lane = (obj.lane.max(0) as usize).min(self.layout.column_widths.len() - 1);
                 let y_start = resolved.y_at(
-                    self.pos_start[idx],
+                    self.pos_start[idx].max(snapshot_pos),
                     snapshot_pos,
                     self.pixels_per_scroll_unit,
                 );
@@ -775,6 +808,9 @@ impl ManiaVideoFrameRenderer {
         let note_cover_rect = layout.content;
         Ok(Self(ManiaFrameRenderer {
             layout,
+            barlines: resolved_skin
+                .as_ref()
+                .map_or_else(Vec::new, |_| scroll_map.barlines(beatmap, &hit_objects)),
             hit_objects,
             palette,
             hold_colors,

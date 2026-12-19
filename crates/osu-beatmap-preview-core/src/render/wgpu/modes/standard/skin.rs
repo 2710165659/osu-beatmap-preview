@@ -164,11 +164,14 @@ pub(crate) fn slider_colors(
     color: [u8; 3],
     alpha: u8,
 ) -> ([u8; 4], [u8; 4]) {
-    let border = skin
-        .and_then(|skin| skin.config.colours.slider_border)
-        .map_or([color[0], color[1], color[2], alpha], |c| {
-            [c[0], c[1], c[2], alpha]
-        });
+    let border = match skin {
+        Some(skin) => skin
+            .config
+            .colours
+            .slider_border
+            .map_or([255, 255, 255, alpha], |c| [c[0], c[1], c[2], alpha]),
+        None => [color[0], color[1], color[2], alpha],
+    };
     let body = if context.settings.traceable {
         context.style.background_color
     } else if let Some(track) = skin.and_then(|skin| skin.config.colours.slider_track_override) {
@@ -293,7 +296,24 @@ pub(crate) fn draw_slider_ball_skin(
         scene.skin_sprite(nd, spec);
     }
 
-    if let Some(frame) = anim.frame_at(elapsed_ms, animation_fps(skin), SkinAnimationMode::Loop) {
+    let frame = match skin
+        .config
+        .general
+        .slider_ball_frames
+        .filter(|&n| n > 0 && (n as usize) < anim.frames().len())
+    {
+        Some(limit) => {
+            let fps = animation_fps(skin);
+            let index = if fps.is_finite() && fps > 0.0 {
+                ((elapsed_ms.max(0.0) / 1000.0) * fps).floor() as usize % limit as usize
+            } else {
+                0
+            };
+            anim.frames().get(index)
+        }
+        None => anim.frame_at(elapsed_ms, animation_fps(skin), SkinAnimationMode::Loop),
+    };
+    if let Some(frame) = frame {
         let repeats = object.slider_repeats.max(1) as i64;
         let span_index =
             ((completion.clamp(0.0, 1.0) * repeats as f64).floor() as i64).min(repeats - 1);

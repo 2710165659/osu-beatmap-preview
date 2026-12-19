@@ -92,6 +92,18 @@ pub(crate) fn draw(
     time: f64,
     total: i64,
 ) {
+    draw_with_combo_color(image, layout, gameplay, visuals, time, total, [255; 4]);
+}
+
+pub(crate) fn draw_with_combo_color(
+    image: &mut impl OverlayCanvas,
+    layout: HudLayout,
+    gameplay: &GameplayTimeline,
+    visuals: &HudVisuals,
+    time: f64,
+    total: i64,
+    combo_color: [u8; 4],
+) {
     let scale = layout.scale;
     let px = |value: f64| (value * scale).round() as i64;
     let width = layout.width;
@@ -116,7 +128,7 @@ pub(crate) fn draw(
     }
     draw_score(image, state, visuals, width, px, scale);
     draw_summary(image, state, visuals, width, px, scale);
-    draw_combo(image, state.combo, visuals, height, px, scale);
+    draw_combo(image, state.combo, visuals, height, px, scale, combo_color);
     draw_progress(
         image,
         layout.time_axis,
@@ -525,16 +537,17 @@ fn draw_combo(
     height: i64,
     px: impl Fn(f64) -> i64,
     scale: f64,
+    color: [u8; 4],
 ) {
     if let Some([x, y]) = visuals.combo_center {
         if combo_value == 0 {
             return;
         }
         let text = combo_value.to_string();
-        if skin::draw_combo(image, &text, [x, y], true, scale) {
+        if skin::draw_combo(image, &text, [x, y], true, scale, color) {
             return;
         }
-        let combo = hud_text(visuals, &text, 38.0, [255; 4], scale);
+        let combo = hud_text(visuals, &text, 38.0, color, scale);
         image.shared_sprite(&combo, x - combo.w as i64 / 2, y - combo.h as i64 / 2);
     } else {
         let text = format!("{combo_value}x");
@@ -546,6 +559,7 @@ fn draw_combo(
             [margin_left, height - margin_bottom],
             false,
             scale,
+            [255; 4],
         ) {
             return;
         }
