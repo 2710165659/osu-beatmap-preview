@@ -25,10 +25,11 @@ pub(crate) fn render_png(
     plan: &RenderPlan,
     path: &Path,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let axis = TimeAxis::new(prepared.objects[0].source.start_time);
-    let context = build_replay_context(beatmap, prepared, axis, OutputFormat::Png);
+    let context = build_replay_context(beatmap, prepared, axis, OutputFormat::Png).with_skin(skin);
     let requested = match &plan.selected_times {
         Some(times) => PreviewTimeSelection::Resolved(times.clone()),
         None => {

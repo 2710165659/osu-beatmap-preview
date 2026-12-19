@@ -36,6 +36,7 @@ pub(crate) struct RenderPlan {
     pub format: OutputFormat,
     pub fps: Option<u32>,
     pub requested_scale: Option<f64>,
+    pub skin_tag: Option<String>,
     pub no_cache: bool,
 }
 
@@ -73,6 +74,7 @@ impl RenderPlan {
             format,
             fps: request.output.fps,
             requested_scale: request.output.scale,
+            skin_tag: super::skin::skin_artifact_tag(&request.skin),
             no_cache: request.execution.no_cache,
         })
     }

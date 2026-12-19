@@ -372,6 +372,89 @@ impl AutoplayCursor {
         }
     }
 
+    pub(crate) fn draw<T: crate::render::shared::draw::OverlayCanvas>(
+        &self,
+        target: &mut T,
+        time: f64,
+        scale: f64,
+        position: Option<[f64; 2]>,
+        fallback: impl FnOnce(&mut T, &Arc<Img>, f64, f64),
+    ) {
+        use crate::render::skin::centered;
+
+        if self.sprites.is_empty() {
+            return;
+        }
+        let skin = target.skin().cloned();
+        let rotation = (time * 0.0005) as f32;
+        let trail = skin.as_ref().and_then(|skin| {
+            let sprite = skin.common.cursor_trail.as_ref()?;
+            Some((sprite, &skin.config.general))
+        });
+        self.visit_trail(time as i64, scale, |from, to, width, alpha| {
+            let Some((sprite, general)) = trail else {
+                target.blend_line(
+                    from[0],
+                    from[1],
+                    to[0],
+                    to[1],
+                    width,
+                    [255, 255, 255, alpha],
+                );
+                return;
+            };
+            let factor = if general.cursor_expand {
+                width * 0.5
+            } else {
+                scale
+            } as f32;
+            let mid = [
+                (from[0] + to[0]) as f32 * 0.5,
+                (from[1] + to[1]) as f32 * 0.5,
+            ];
+            let mut spec = centered(mid, sprite.logical_size().map(|v| v * factor));
+            if general.cursor_trail_rotate {
+                spec.rotation = rotation;
+            }
+            spec.color[3] = alpha;
+            spec.additive = true;
+            target.skin_sprite(sprite, spec);
+        });
+
+        let Some([x, y]) = position else {
+            return;
+        };
+        let Some(skin) = skin.filter(|skin| skin.common.cursor.is_some()) else {
+            if let Some(sprite) = self.sprite_at(time as i64) {
+                fallback(target, sprite, x, y);
+            }
+            return;
+        };
+        let general = &skin.config.general;
+        let position = [x as f32, y as f32];
+        for (sprite, middle) in [
+            (&skin.common.cursor, false),
+            (&skin.common.cursor_middle, true),
+        ] {
+            let Some(sprite) = sprite else {
+                continue;
+            };
+            let factor = if !middle && general.cursor_expand {
+                scale * self.expansion_at(time)
+            } else {
+                scale
+            } as f32;
+            let mut spec = centered(position, sprite.logical_size().map(|v| v * factor));
+            if !general.cursor_centre {
+                spec.origin = [0.0; 2];
+            }
+            if !middle && general.cursor_rotate {
+                spec.rotation = rotation;
+            }
+            target.skin_sprite(sprite, spec);
+        }
+    }
+
     /// 游戏每次鼠标更新用 120ms 的 Out 插值。固定按实际时间 60Hz 预计算，
     /// 复现默认跟随延迟，同时避免渲染帧率、乱序查询和 seek 改变光圈位置。
     pub fn flashlight_path(&self, rate: f64) -> AutoplayPath {

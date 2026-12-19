@@ -4,19 +4,22 @@
 // 手机上从底部弹出，桌面（lg）变成右下角浮层；四组内容分别是画面参数
 //（帧率/清晰度/倍速/背景暗化与其他显示开关）、声音（音乐音量与打击音）、
 // Mod 与运行日志。
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import ChipGroup from './ChipGroup.vue';
 import RendererSettings from './RendererSettings.vue';
 import {
   activeDaToken,
+  clearSkinFile,
   commitDa,
   daVisible,
   FPS_CHOICES,
   modTokens,
   RESOLUTIONS,
+  selectSkinFile,
   setBackgroundDim,
   setBackgroundVideo,
   setBeatmapHitsound,
+  setBeatmapSkinOverride,
   setDaValue,
   setFps,
   setHitsoundVolume,
@@ -37,6 +40,7 @@ import {
 const fpsOptions = FPS_CHOICES.map((value) => ({ value, label: `${value} FPS` }));
 const resolutionOptions = Object.entries(RESOLUTIONS).map(([key]) => ({ value: key, label: `${key}P` }));
 const hasLogs = computed(() => state.playLogs.length > 0);
+const skinError = ref('');
 // 滑杆用 0–100 的整数，显示与值域都按百分比呈现。
 const volumePercent = computed(() => Math.round(state.volume * 100));
 const hitsoundPercent = computed(() => Math.round(state.hitsoundVolume));
@@ -44,6 +48,21 @@ const hitsoundPercent = computed(() => Math.round(state.hitsoundVolume));
 const chipClass = (active) => (active
   ? 'border-[#ff5f45] bg-[#ff5f45]/15 text-white'
   : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500');
+
+async function onSkinChange(event) {
+  skinError.value = '';
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try { await selectSkinFile(file); }
+  catch (error) { skinError.value = String(error?.message ?? error); }
+}
+
+function removeSkin() {
+  skinError.value = '';
+  try { clearSkinFile(); }
+  catch (error) { skinError.value = String(error?.message ?? error); }
+}
 </script>
 
 <template>
@@ -59,6 +78,18 @@ const chipClass = (active) => (active
       <section class="mb-5 grid gap-3">
         <h2 class="text-[11px] tracking-[.14em] text-neutral-500 uppercase">画面</h2>
         <RendererSettings />
+        <div class="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2">
+          <span class="text-xs text-neutral-400">皮肤</span>
+          <div class="flex min-w-0 items-center gap-1.5">
+            <label class="shrink-0 cursor-pointer rounded-md border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-xs text-neutral-300 transition hover:border-neutral-500">
+              选择 .osk
+              <input type="file" accept=".osk" class="sr-only" @change="onSkinChange($event)">
+            </label>
+            <span v-if="state.skinName" class="min-w-0 truncate text-[11px] text-neutral-500" :title="state.skinName">{{ state.skinName }}</span>
+            <button v-if="state.skinName" type="button" class="shrink-0 rounded-md border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-xs text-neutral-300 transition hover:border-neutral-500" @click="removeSkin()">移除</button>
+          </div>
+        </div>
+        <p v-if="skinError" role="alert" class="m-0 pl-[60px] text-[11px] text-amber-300">{{ skinError }}</p>
         <div class="grid grid-cols-[52px_1fr] items-center gap-2">
           <span class="text-xs text-neutral-400">帧率</span>
           <ChipGroup :model-value="state.fps" :options="fpsOptions" @update:model-value="setFps" />
@@ -119,6 +150,14 @@ const chipClass = (active) => (active
               @click="setBeatmapHitsound(!state.hitsoundBeatmap)"
             >
               谱面打击音
+            </button>
+            <button
+              type="button"
+              class="rounded-md border px-2.5 py-1 text-xs transition"
+              :class="chipClass(state.beatmapSkinOverride)"
+              @click="setBeatmapSkinOverride(!state.beatmapSkinOverride)"
+            >
+              谱面皮肤
             </button>
             <button
               type="button"

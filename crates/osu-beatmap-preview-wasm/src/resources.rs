@@ -16,13 +16,9 @@ impl WebGpuSession {
             .filter(|value| *value > 0)
             .map(archive::DifficultySelector::ById)
             .unwrap_or_default();
-        let content = archive::read_input_with_osu(
-            &bytes,
-            Some(&self.beatmap_bytes),
-            &selector,
-            true,
-        )
-        .map_err(|error| JsValue::from_str(&error))?;
+        let content =
+            archive::read_input_with_osu(&bytes, Some(&self.beatmap_bytes), &selector, true)
+                .map_err(|error| JsValue::from_str(&error))?;
         let music = content
             .audio
             .as_deref()
@@ -31,6 +27,17 @@ impl WebGpuSession {
             .map_err(|error| JsValue::from_str(&error))?;
         let storyboard =
             build_storyboard(&content, &bytes).map_err(|error| JsValue::from_str(&error))?;
+        let osz_bytes = (!is_plain_osu(&bytes)).then_some(bytes);
+        let skin = if self.beatmap_skin_override && osz_bytes.is_some() {
+            Some(build_session_skin(
+                &self.inner,
+                self.skin_bytes.as_deref(),
+                osz_bytes.as_deref(),
+                true,
+            )?)
+        } else {
+            None
+        };
         let background = content
             .background
             .as_deref()
@@ -61,6 +68,10 @@ impl WebGpuSession {
         self.inner.clear_background_video();
         self.video_showing = false;
         self.video = video;
+        if let Some(skin) = skin {
+            self.inner.set_skin(skin).map_err(js_error)?;
+        }
+        self.osz_bytes = osz_bytes;
         self.inner.set_storyboard(storyboard);
         self.inner.set_music(music);
         self.custom_samples = content.samples;

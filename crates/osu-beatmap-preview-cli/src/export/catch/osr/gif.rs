@@ -25,6 +25,7 @@ pub(crate) fn render_gif(
     plan: &RenderPlan,
     path: &Path,
     deadline: &RequestDeadline,
+    skin: Option<Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     render_with_config(
         prepared,
@@ -33,6 +34,7 @@ pub(crate) fn render_gif(
         path,
         deadline,
         crate::config::current(),
+        skin,
     )
 }
 
@@ -43,6 +45,7 @@ fn render_with_config(
     path: &Path,
     deadline: &RequestDeadline,
     runtime: &crate::config::RuntimeConfig,
+    skin: Option<Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let gif = &runtime.render.catch.gif;
@@ -112,8 +115,8 @@ fn render_with_config(
             for (cell, segment) in segments.iter().enumerate() {
                 let time = segment.start_time.saturating_add(offset);
                 let mut image = blank.clone();
-                renderer.draw_frame(&mut image, time);
-                renderer.draw_overlay(&mut image, time);
+                renderer.draw_frame_with_skin(&mut image, time, skin.as_ref());
+                renderer.draw_overlay_with_skin(&mut image, time, skin.as_ref());
                 let origin = origins[cell];
                 canvas.alpha_composite(&image, origin.0, origin.1);
                 if constants::gif::style::SHOW_TIME_LABEL {

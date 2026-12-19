@@ -3,10 +3,19 @@ use crate::render::{
     canvas::Img,
     scene::{FrameSceneBuilder, SceneRect, SpriteSpec},
 };
+use crate::skin::{Skin, SkinSprite};
 use std::sync::Arc;
 
 #[cfg_attr(not(feature = "replay"), allow(dead_code))]
 pub(crate) trait OverlayCanvas {
+    fn skin(&self) -> Option<&Arc<Skin>> {
+        None
+    }
+    fn skin_time_ms(&self) -> i64 {
+        0
+    }
+    fn skin_sprite(&mut self, _sprite: &SkinSprite, _spec: SpriteSpec) {}
+    fn skin_sprite_clipped(&mut self, _sprite: &SkinSprite, _spec: SpriteSpec, _clip: SceneRect) {}
     fn dimensions(&self) -> (u32, u32);
     fn flashlight(
         &mut self,
@@ -43,6 +52,7 @@ pub(crate) trait OverlayCanvas {
     fn fill_rect_size(&mut self, x: i64, y: i64, w: i64, h: i64, color: [u8; 4]);
     /// 填充圆盘；供偏移条的中心标记和反馈效果共用。
     fn blend_circle(&mut self, cx: f64, cy: f64, radius: f64, color: [u8; 4]);
+    fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]);
     /// 混合绘制单段直线，用于判定条的刻度与平均偏移标记。
     fn blend_line(&mut self, x: f64, y: f64, tx: f64, ty: f64, width: f64, color: [u8; 4]);
     fn additive(&mut self, image: &Img, x: i64, y: i64, alpha: f64);
@@ -83,6 +93,21 @@ pub(crate) trait OverlayCanvas {
     }
 }
 impl OverlayCanvas for Img {
+    fn skin_sprite(&mut self, sprite: &SkinSprite, spec: SpriteSpec) {
+        crate::render::skin::draw_cpu(self, sprite, spec, None);
+    }
+    fn skin_sprite_clipped(&mut self, sprite: &SkinSprite, spec: SpriteSpec, clip: SceneRect) {
+        crate::render::skin::draw_cpu(self, sprite, spec, Some(clip));
+    }
+    fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]) {
+        self.stroke_circle_aa(
+            center[0].into(),
+            center[1].into(),
+            radius.into(),
+            thickness.into(),
+            color,
+        );
+    }
     fn dimensions(&self) -> (u32, u32) {
         (self.w, self.h)
     }
@@ -112,7 +137,85 @@ impl OverlayCanvas for Img {
         super::blend::composite(self, image, x, y, alpha);
     }
 }
+
+/// 为 CPU 像素画布附加皮肤与当前时间戳, 供共享 OverlayCanvas 路径复用.
+pub(crate) struct SkinnedImg<'a> {
+    pub(crate) image: &'a mut Img,
+    pub(crate) skin: Option<&'a Arc<Skin>>,
+    pub(crate) time_ms: i64,
+}
+
+impl<'a> SkinnedImg<'a> {
+    pub(crate) fn new(image: &'a mut Img, skin: Option<&'a Arc<Skin>>, time_ms: i64) -> Self {
+        Self {
+            image,
+            skin,
+            time_ms,
+        }
+    }
+}
+
+impl OverlayCanvas for SkinnedImg<'_> {
+    fn skin(&self) -> Option<&Arc<Skin>> {
+        self.skin
+    }
+    fn skin_time_ms(&self) -> i64 {
+        self.time_ms
+    }
+    fn skin_sprite(&mut self, sprite: &SkinSprite, spec: SpriteSpec) {
+        self.image.skin_sprite(sprite, spec);
+    }
+    fn skin_sprite_clipped(&mut self, sprite: &SkinSprite, spec: SpriteSpec, clip: SceneRect) {
+        self.image.skin_sprite_clipped(sprite, spec, clip);
+    }
+    fn dimensions(&self) -> (u32, u32) {
+        self.image.dimensions()
+    }
+    fn flashlight(
+        &mut self,
+        mask: &crate::render::visibility::Flashlight,
+        rect: crate::render::geometry::PixelRect,
+    ) {
+        self.image.flashlight(mask, rect);
+    }
+    fn alpha_composite(&mut self, image: &Img, x: i64, y: i64) {
+        self.image.alpha_composite(image, x, y);
+    }
+    fn sprite_opacity(&mut self, image: &Arc<Img>, x: i64, y: i64, alpha: f64) {
+        self.image.sprite_opacity(image, x, y, alpha);
+    }
+    fn fill_rect_size(&mut self, x: i64, y: i64, w: i64, h: i64, color: [u8; 4]) {
+        self.image.fill_rect_size(x, y, w, h, color);
+    }
+    fn blend_circle(&mut self, cx: f64, cy: f64, radius: f64, color: [u8; 4]) {
+        self.image.blend_circle(cx, cy, radius, color);
+    }
+    fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]) {
+        self.image.ring(center, radius, thickness, color);
+    }
+    fn blend_line(&mut self, x: f64, y: f64, tx: f64, ty: f64, width: f64, color: [u8; 4]) {
+        self.image.blend_line(x, y, tx, ty, width, color);
+    }
+    fn additive(&mut self, image: &Img, x: i64, y: i64, alpha: f64) {
+        self.image.additive(image, x, y, alpha);
+    }
+}
 impl OverlayCanvas for FrameSceneBuilder {
+    fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]) {
+        self.ring(center, radius, thickness, color);
+    }
+    fn skin(&self) -> Option<&Arc<Skin>> {
+        self.skin()
+    }
+    fn skin_time_ms(&self) -> i64 {
+        self.skin_time_ms()
+    }
+    fn skin_sprite(&mut self, sprite: &SkinSprite, spec: SpriteSpec) {
+        self.skin_sprite(sprite, spec);
+    }
+    fn skin_sprite_clipped(&mut self, sprite: &SkinSprite, spec: SpriteSpec, clip: SceneRect) {
+        self.skin_sprite_clipped(sprite, spec, clip);
+    }
     fn dimensions(&self) -> (u32, u32) {
         (self.width(), self.height())
     }

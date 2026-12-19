@@ -3,6 +3,7 @@ pub mod cpu;
 pub mod geometry;
 pub mod scene;
 pub mod shared;
+pub(crate) mod skin;
 pub mod text;
 pub mod timing;
 pub mod visibility;

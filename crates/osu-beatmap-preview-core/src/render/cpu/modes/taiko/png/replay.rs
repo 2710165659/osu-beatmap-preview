@@ -89,6 +89,33 @@ pub fn render_scene(
     gameplay: &GameplayTimeline,
     end: i64,
 ) -> Img {
+    render_scene_with_skin(
+        chart,
+        hit_objects,
+        mapper,
+        timing_lines,
+        sv_changes,
+        time_axis,
+        prepared,
+        gameplay,
+        end,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_scene_with_skin(
+    chart: &TaikoPngLayout,
+    hit_objects: &[TaikoHitObject],
+    mapper: &ScrollPositionMapper,
+    timing_lines: &[TimingLine],
+    sv_changes: &[SvChange],
+    time_axis: TimeAxis,
+    prepared: &PreparedTaiko,
+    gameplay: &GameplayTimeline,
+    end: i64,
+    skin: Option<&Skin>,
+) -> Img {
     let layout = ReplayLayout::new(chart);
     let result_end = if end as f64 >= prepared.last_end {
         gameplay.settlement_time
@@ -101,7 +128,7 @@ pub fn render_scene(
     );
     let mut cache = RenderCache::default();
     for object in hit_objects.iter().rev() {
-        draw_hit_object(&mut base, object, mapper, chart, &mut cache);
+        draw_hit_object(&mut base, object, mapper, chart, &mut cache, skin);
     }
     draw_judgements(
         &mut base, &layout, mapper, prepared, gameplay, end, result_end,

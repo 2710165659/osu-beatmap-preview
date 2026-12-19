@@ -1253,6 +1253,7 @@ dependencies = [
  "nvenc",
  "openh264",
  "osu-beatmap-preview-core",
+ "osu-beatmap-preview-skin",
  "png 0.17.16",
  "rayon",
  "serde",
@@ -1294,6 +1295,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "osu-beatmap-preview-skin"
+version = "1.6.2"
+dependencies = [
+ "image",
+ "osu-beatmap-preview-core",
+ "zip",
+]
+
+[[package]]
 name = "osu-beatmap-preview-wasm"
 version = "1.6.2"
 dependencies = [
@@ -1302,6 +1312,7 @@ dependencies = [
  "md5",
  "osu-beatmap-preview-core",
  "osu-beatmap-preview-renderer",
+ "osu-beatmap-preview-skin",
  "serde",
  "serde-wasm-bindgen",
  "symphonia",

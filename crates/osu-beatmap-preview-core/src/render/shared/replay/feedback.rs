@@ -5,8 +5,10 @@ use crate::{
     gameplay::events::HitResult,
     render::{
         canvas::Img,
+        skin::centered,
         text::{render_text_sprite, scaled_bitmap_font_height},
     },
+    skin::{Skin, SkinAnimationMode},
 };
 use std::sync::Arc;
 
@@ -111,6 +113,8 @@ fn bitmap_label(text: &str, scale: f64, spacing: f64, color: [u8; 3]) -> Img {
     image
 }
 
+const JUDGEMENT_DURATION_MS: f64 = 800.0;
+
 pub(crate) fn draw_judgement(
     target: &mut impl OverlayCanvas,
     visuals: &FeedbackVisuals,
@@ -120,6 +124,14 @@ pub(crate) fn draw_judgement(
     scale: f64,
     age: f64,
 ) -> bool {
+    if !(0.0..JUDGEMENT_DURATION_MS).contains(&age) {
+        return false;
+    }
+    if let Some(skin) = target.skin().cloned() {
+        if draw_skin_judgement(target, &skin, result, event_id, position, scale, age) {
+            return true;
+        }
+    }
     // OsuArgonSkinTransformer 在 PRO 中隐藏 Great 的整个判定组件，包括环形粒子。
     let (label, small, large, travel) = match result {
         HitResult::Ok => (1, 4, 0, 31.2),
@@ -127,10 +139,7 @@ pub(crate) fn draw_judgement(
         HitResult::Miss => (3, 0, 0, 0.0),
         _ => return false,
     };
-    let duration = 800.0;
-    if !(0.0..duration).contains(&age) {
-        return false;
-    }
+    let duration = JUDGEMENT_DURATION_MS;
     let missed = !result.is_hit();
     let parent_alpha = 1.0 - age / duration;
     let expansion = if missed {
@@ -171,6 +180,76 @@ pub(crate) fn draw_judgement(
         0.0
     };
     target.additive_transformed(&visuals.labels[label], position, expansion, rotation, alpha);
+    true
+}
+
+fn draw_skin_judgement(
+    target: &mut impl OverlayCanvas,
+    skin: &Skin,
+    result: HitResult,
+    event_id: usize,
+    mut position: [f64; 2],
+    scale: f64,
+    age: f64,
+) -> bool {
+    let animation = match result {
+        HitResult::Great => skin.common.hit_300.as_ref(),
+        HitResult::Ok => skin.common.hit_100.as_ref(),
+        HitResult::Meh => skin.common.hit_50.as_ref(),
+        HitResult::Miss => skin.common.hit_0.as_ref(),
+        _ => None,
+    };
+    let Some(animation) = animation else {
+        return false;
+    };
+    let default_fps = skin.config.general.animation_framerate.unwrap_or(60.0);
+    let Some(sprite) = animation.frame_at(age, default_fps, SkinAnimationMode::HoldLast) else {
+        return false;
+    };
+
+    let duration = JUDGEMENT_DURATION_MS;
+
+    let missed = !result.is_hit();
+    let alpha = if missed {
+        (1.0 - age / duration).clamp(0.0, 1.0)
+    } else if age <= 500.0 {
+        1.0
+    } else {
+        (1.0 - (age - 500.0) / (duration - 500.0)).clamp(0.0, 1.0)
+    };
+    if alpha <= 0.0 {
+        return true;
+    }
+
+    let expansion = if missed {
+        1.6 - 0.6 * (age / 100.0).clamp(0.0, 1.0).powi(2)
+    } else if age < 100.0 {
+        0.6 + 0.5 * (age / 100.0)
+    } else if age < 200.0 {
+        1.1 - 0.1 * ((age - 100.0) / 100.0)
+    } else {
+        1.0
+    };
+    let rotation = if missed {
+        let mut seed = event_id as u64;
+        let tilt = (random(&mut seed) * 2.0 - 1.0) * 0.15;
+        position[1] += 100.0 * scale * (age / duration).powi(5);
+        tilt
+    } else {
+        0.0
+    };
+
+    let logical = sprite.logical_size();
+    let factor = (scale * expansion) as f32;
+    let size = [logical[0] * factor, logical[1] * factor];
+    if size[0] <= 0.0 || size[1] <= 0.0 {
+        return true;
+    }
+
+    let mut spec = centered([position[0] as f32, position[1] as f32], size);
+    spec.rotation = rotation as f32;
+    spec.color[3] = (alpha * 255.0).round() as u8;
+    target.skin_sprite(sprite, spec);
     true
 }
 

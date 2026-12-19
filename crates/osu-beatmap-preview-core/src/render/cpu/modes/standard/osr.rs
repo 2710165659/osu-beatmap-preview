@@ -58,7 +58,7 @@ impl ReplayDrawTarget for CpuReplayTarget<'_> {
             self.context,
             self.cache,
             to_frame_point(position.0, position.1, &self.context.frame_layout),
-            combo.color,
+            combo.color_for_skin(self.context.custom_skin.as_deref()),
             opacity,
             &combo.number.to_string(),
         );
@@ -92,7 +92,7 @@ impl ReplayDrawTarget for CpuReplayTarget<'_> {
             self.context,
             self.cache,
             id,
-            self.context.combo_info[id].color,
+            self.context.combo_info[id].color_for_skin(self.context.custom_skin.as_deref()),
             self.time,
         );
     }

@@ -85,6 +85,8 @@ pub struct AnimationLayout {
     pub judgement_line_color: [u8; 4],
     /// HD 下的 Kiai 轮廓；由完整谱面的效果点切换，不跟随 BPM 闪烁。
     pub hidden_kiai: Option<KiaiTimeline>,
+    /// 接盘 Kiai 状态时间轴; 与 HD 开关无关.
+    pub kiai: Option<KiaiTimeline>,
 }
 
 impl AnimationLayout {
@@ -93,6 +95,21 @@ impl AnimationLayout {
             .is_some_and(|mods| mods.hidden)
             .then(|| KiaiTimeline::new(&beatmap.timing_points));
         self
+    }
+
+    /// 为 WGPU 接盘 Kiai 状态准备时间轴; 已启用 HD 时直接复用 `hidden_kiai`, 避免重复构建.
+    pub fn with_kiai(mut self, beatmap: &Beatmap) -> Self {
+        if self.hidden_kiai.is_none() {
+            self.kiai = Some(KiaiTimeline::new(&beatmap.timing_points));
+        }
+        self
+    }
+
+    pub fn kiai_active_at(&self, time: i64) -> bool {
+        self.kiai
+            .as_ref()
+            .or(self.hidden_kiai.as_ref())
+            .is_some_and(|timeline| timeline.is_active_at(time))
     }
 }
 
@@ -177,6 +194,7 @@ pub fn build_animation_layout(
         judgement_line_color:
             crate::render::cpu::modes::catch::constants::ANIMATION_JUDGEMENT_LINE_COLOR,
         hidden_kiai: None,
+        kiai: None,
     }
 }
 
@@ -252,6 +270,17 @@ pub fn prepare_catch_gif_frames(
     fps: Option<u32>,
     deadline: &RequestDeadline,
 ) -> Result<AnimationFrames> {
+    prepare_catch_gif_frames_with_skin(beatmap, mods, options, fps, deadline, None)
+}
+
+pub fn prepare_catch_gif_frames_with_skin(
+    beatmap: &Beatmap,
+    mods: Option<&ModSettings>,
+    options: GifRenderOptions,
+    fps: Option<u32>,
+    deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<crate::skin::Skin>>,
+) -> Result<AnimationFrames> {
     deadline.check()?;
     let (times_ms, duration_seconds, time_axis) = options.into_parts();
     prepare_catch_segment_gif_frames(
@@ -262,9 +291,11 @@ pub fn prepare_catch_gif_frames(
         time_axis,
         fps,
         deadline,
+        skin,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_catch_segment_gif_frames(
     beatmap: &Beatmap,
     mods: Option<&ModSettings>,
@@ -273,6 +304,7 @@ fn prepare_catch_segment_gif_frames(
     time_axis: TimeAxis,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<crate::skin::Skin>>,
 ) -> Result<AnimationFrames> {
     deadline.check()?;
     let hit_objects = match beatmap.hit_objects.as_catch() {
@@ -364,13 +396,14 @@ fn prepare_catch_segment_gif_frames(
         for (segment_index, segment_timing) in segment_timings.iter().enumerate() {
             let snapshot_time = segment_snapshot_times[segment_index][frame_index];
             let (frame_x, frame_y) = frame_origin(segment_index, &layout);
-            let mut frame = render_animation_frame(
+            let mut frame = render_animation_frame_with_skin(
                 &render_objects,
                 &start_times,
                 snapshot_time,
                 &layout,
                 None,
                 catcher.as_ref(),
+                skin.as_ref(),
             );
             if let Some(flashlight) = &flashlight {
                 flashlight.at(snapshot_time, &layout).apply(
@@ -412,28 +445,50 @@ pub fn render_animation_frame(
     background: Option<&Img>,
     catcher: Option<&CatcherDisplay>,
 ) -> Img {
-    let mut frame = render_object_frame(
+    render_animation_frame_with_skin(
         render_objects,
         start_times_desc,
         snapshot_time,
         layout,
         background,
         catcher,
-    );
-    if let Some(catcher) = catcher {
-        catcher.draw_catcher_cpu(&mut frame, snapshot_time, layout);
-    }
-    frame
+        None,
+    )
 }
 
-/// 物件层暂不绘制接盘主体，供回放插入漏接物件后再统一合成前景。
-pub(crate) fn render_object_frame(
+pub fn render_animation_frame_with_skin(
     render_objects: &[RenderObject],
     start_times_desc: &[i64],
     snapshot_time: i64,
     layout: &AnimationLayout,
     background: Option<&Img>,
     catcher: Option<&CatcherDisplay>,
+    skin: Option<&std::sync::Arc<crate::skin::Skin>>,
+) -> Img {
+    let mut frame = render_object_frame_with_skin(
+        render_objects,
+        start_times_desc,
+        snapshot_time,
+        layout,
+        background,
+        catcher,
+        skin.map(std::sync::Arc::as_ref),
+    );
+    if let Some(catcher) = catcher {
+        catcher.draw_catcher_cpu_with_skin(&mut frame, snapshot_time, layout, skin);
+    }
+    frame
+}
+
+/// 物件层暂不绘制接盘主体，供回放插入漏接物件后再统一合成前景。
+pub(crate) fn render_object_frame_with_skin(
+    render_objects: &[RenderObject],
+    start_times_desc: &[i64],
+    snapshot_time: i64,
+    layout: &AnimationLayout,
+    background: Option<&Img>,
+    catcher: Option<&CatcherDisplay>,
+    skin: Option<&crate::skin::Skin>,
 ) -> Img {
     let mut frame = match background {
         Some(background) => background.clone(),
@@ -485,7 +540,7 @@ pub(crate) fn render_object_frame(
     );
 
     if let Some(catcher) = catcher {
-        catcher.draw_notes_cpu(&mut frame, snapshot_time, layout);
+        catcher.draw_notes_cpu_with_skin(&mut frame, snapshot_time, layout, skin);
     }
 
     // 可见时间窗：对象在 [snapshot, snapshot + 下落时间窗 + 余量] 内才可能出现在帧中。
@@ -510,6 +565,7 @@ pub(crate) fn render_object_frame(
             judgement_y,
             layout,
             kiai_active,
+            skin,
         );
     }
 
@@ -517,6 +573,7 @@ pub(crate) fn render_object_frame(
 }
 
 /// 绘制单个下落中的对象（超出帧范围的直接跳过）。
+#[allow(clippy::too_many_arguments)]
 fn draw_gif_object(
     frame: &mut Img,
     catch_object: &RenderObject,
@@ -524,6 +581,7 @@ fn draw_gif_object(
     judgement_y: f64,
     layout: &AnimationLayout,
     kiai_active: bool,
+    skin: Option<&crate::skin::Skin>,
 ) {
     let local_time = catch_object.start_time - snapshot_time;
     let center_x = layout.playfield_left + catch_object.x * layout.playfield_scale;
@@ -538,19 +596,26 @@ fn draw_gif_object(
         return;
     }
 
-    draw_catch_object_with_alpha(
-        frame,
+    let alpha = object_alpha(
         catch_object,
-        center_x,
-        center_y,
-        diameter,
-        object_alpha(
-            catch_object,
-            snapshot_time,
-            layout.time_preempt,
-            kiai_active,
-        ),
+        snapshot_time,
+        layout.time_preempt,
+        kiai_active,
     );
+    if let Some(skin) = skin {
+        if super::drawing::draw_catch_object_skin(
+            skin,
+            catch_object,
+            [center_x, center_y],
+            diameter,
+            alpha,
+            |sprite, spec| crate::render::skin::draw_cpu(frame, sprite, spec, None),
+        ) {
+            return;
+        }
+    }
+
+    draw_catch_object_with_alpha(frame, catch_object, center_x, center_y, diameter, alpha);
 }
 
 /// 对齐 CatchModHidden：剩余提前时间从 60% 到 44% 时线性淡出。

@@ -20,7 +20,7 @@ pub use application::request::{
     ScoreSelection,
 };
 pub use application::{
-    ExecutionOptions, OutputOptions, RulesetOptions, SourceOptions, ViewOptions,
+    ExecutionOptions, OutputOptions, RulesetOptions, SkinOptions, SourceOptions, ViewOptions,
 };
 pub use osu_beatmap_preview_core::processing::validation::parse_time_point;
 pub use osu_beatmap_preview_core::ErrorKind;
@@ -71,6 +71,7 @@ impl ResourceLoader {
             beatmap: Some(beatmap),
             background,
             storyboard: None,
+            skin: None,
         })
     }
 }

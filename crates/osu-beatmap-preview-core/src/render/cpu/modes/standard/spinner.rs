@@ -6,6 +6,7 @@ use crate::model::StandardHitObject;
 use crate::render::canvas::{Img, Rgba};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
 use crate::render::text::{render_text_sprite, scaled_bitmap_font_height};
+use crate::render::wgpu::modes::standard::skin as std_skin;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -32,12 +33,26 @@ pub fn autoplay_rotation(elapsed_ms: f64, rate: f64) -> f64 {
     elapsed_ms.max(0.0) * 0.05 / rate
 }
 
-fn pieces(
+pub(crate) struct SpinnerState {
+    pub(crate) preempt: f64,
+    pub(crate) elapsed: f64,
+    pub(crate) duration: f64,
+    pub(crate) after: f64,
+    pub(crate) alpha: f64,
+    pub(crate) required: f64,
+    pub(crate) rotation: f64,
+    pub(crate) spins: f64,
+    pub(crate) progress: f64,
+    pub(crate) complete: bool,
+}
+
+/// 统一计算转盘生命周期, 旋转角, 累计圈数与完成度; 不可见时返回 `None`.
+pub(crate) fn state(
     context: &RenderContext,
     object: &StandardHitObject,
     time: i64,
     replay: Option<(f64, f64, f64)>,
-) -> Vec<Piece> {
+) -> Option<SpinnerState> {
     let preempt = context.settings.preempt_ms.max(1) as f64;
     let elapsed = (time - object.start_time) as f64;
     let duration = (object.end_time - object.start_time).max(1) as f64;
@@ -48,16 +63,7 @@ fn pieces(
         (1.0 - after / 240.0).clamp(0.0, 1.0)
     };
     if alpha <= 0.0 {
-        return Vec::new();
-    }
-    let scale = context.frame_layout.output_scale();
-    let entry = out_quint((elapsed + preempt / 2.0) / (preempt / 4.0));
-    let grow = out_quint(elapsed / (preempt / 2.0));
-    let disc_scale = 0.2 * entry + 0.8 * grow;
-    let radius =
-        context.frame_layout.scale * 192.0 * disc_scale * (1.0 + 0.2 * out_quint(after / 320.0));
-    if radius <= 0.0 {
-        return Vec::new();
+        return None;
     }
     let required =
         (difficulty(context.spinner_od, 90.0, 150.0, 225.0) / 60000.0 * duration + 0.0001).floor();
@@ -79,7 +85,50 @@ fn pieces(
     } else {
         (spins / required).clamp(0.0, 1.0)
     };
-    let complete = progress >= 1.0;
+    Some(SpinnerState {
+        preempt,
+        elapsed,
+        duration,
+        after,
+        alpha,
+        required,
+        rotation,
+        spins,
+        progress,
+        complete: progress >= 1.0,
+    })
+}
+
+fn pieces(
+    context: &RenderContext,
+    object: &StandardHitObject,
+    time: i64,
+    replay: Option<(f64, f64, f64)>,
+) -> Vec<Piece> {
+    let Some(SpinnerState {
+        preempt,
+        elapsed,
+        duration,
+        after,
+        alpha,
+        required,
+        rotation,
+        spins,
+        progress,
+        complete,
+    }) = state(context, object, time, replay)
+    else {
+        return Vec::new();
+    };
+    let scale = context.frame_layout.output_scale();
+    let entry = out_quint((elapsed + preempt / 2.0) / (preempt / 4.0));
+    let grow = out_quint(elapsed / (preempt / 2.0));
+    let disc_scale = 0.2 * entry + 0.8 * grow;
+    let radius =
+        context.frame_layout.scale * 192.0 * disc_scale * (1.0 + 0.2 * out_quint(after / 320.0));
+    if radius <= 0.0 {
+        return Vec::new();
+    }
     let rgba = |rgb: [u8; 3], opacity: f64| {
         [
             rgb[0],
@@ -231,6 +280,11 @@ pub(super) fn draw_cpu_state(
     time: i64,
     replay: Option<(f64, f64, f64)>,
 ) {
+    if let Some(skin) = context.custom_skin.as_deref() {
+        if std_skin::draw_spinner_skin(frame, context, skin, object, time, replay) {
+            return;
+        }
+    }
     let (x, y) = to_frame_point(256.0, 192.0, &context.frame_layout);
     let scale = context.frame_layout.output_scale();
     for piece in pieces(context, object, time, replay) {

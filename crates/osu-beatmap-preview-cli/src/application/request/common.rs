@@ -26,6 +26,12 @@ pub struct OutputOptions {
     pub output_dir: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct SkinOptions {
+    pub path: Option<String>,
+    pub beatmap_override: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct ExecutionOptions {
     pub no_cache: bool,

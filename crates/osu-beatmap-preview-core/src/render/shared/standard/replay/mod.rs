@@ -76,6 +76,11 @@ pub fn draw_overlay(
     visuals: &ReplayVisuals,
     time: i64,
 ) {
+    if let Some(skin) = context.custom_skin.as_ref() {
+        let mut target = overlay::SkinnedImg::new(image, Some(skin), time);
+        draw_overlay_to(&mut target, context, prepared, gameplay, visuals, time);
+        return;
+    }
     draw_overlay_to(image, context, prepared, gameplay, visuals, time);
 }
 

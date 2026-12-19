@@ -15,6 +15,7 @@ import { createReplayInput, resolveReplaySource, lookupReplayBeatmap } from './r
 import { createAudioContext, createAudioOutput } from './hitsound.js';
 import AUDIO_WORKLET_URL from './hitsound-worklet.js?worker&url';
 import { createLocalInputs, resolveBeatmapSource } from './beatmap/load.js';
+import { createSkinInput, readSkinFile } from './skin/load.js';
 import { readPreviewLink, previewPath } from './navigation.js';
 import { backendLabel, checkRenderBackendAvailability, withRenderBackend, RENDER_BACKENDS } from './webgpu.js';
 
@@ -132,6 +133,11 @@ export const state = reactive({
   localDifficulties: [],
   /** 选中的难度条目名（`.osz` 专用）。 */
   localDifficulty: '',
+  /** 本地 `.osk` 皮肤文件名; 为空表示未选择皮肤. */
+  skinName: '',
+  skinSelecting: false,
+  /** 是否使用谱面自带皮肤素材覆盖用户皮肤与默认绘制, 默认关闭. */
+  beatmapSkinOverride: false,
   convert: '',
   loading: false,
   preparingMedia: false,
@@ -597,6 +603,30 @@ async function fetchBeatmap(value, { signal } = {}) {
 const localInputs = createLocalInputs(state, loadWasm);
 export const selectLocalFile = localInputs.select;
 export const clearLocalFile = localInputs.clear;
+const skinInput = createSkinInput(state);
+let skinSelection = 0;
+export async function selectSkinFile(file) {
+  const token = ++skinSelection;
+  state.skinSelecting = true;
+  try {
+    const next = await readSkinFile(file);
+    if (token !== skinSelection) return;
+    if (session) session.setSkin(next.bytes);
+    skinInput.set(next);
+    if (session) render();
+  } catch (error) {
+    if (token === skinSelection) throw error;
+  } finally {
+    if (token === skinSelection) state.skinSelecting = false;
+  }
+}
+export function clearSkinFile() {
+  skinSelection += 1;
+  state.skinSelecting = false;
+  if (session) session.setSkin(null);
+  skinInput.clear();
+  if (session) render();
+}
 const replayInput = createReplayInput(state, loadWasm);
 export const replayRequested = computed(() => state.previewType === 'osr');
 export const selectReplayFile = replayInput.select;
@@ -986,7 +1016,7 @@ function tick(now) {
  * OSR 仍按 MD5 等待完整资源。每个 await 之后都用 loadToken 确认当前加载。
  */
 export async function loadPreview() {
-  if (state.loading || state.replaySelecting || state.localOsuSelecting || state.localOszSelecting) return;
+  if (state.loading || state.replaySelecting || state.localOsuSelecting || state.localOszSelecting || state.skinSelecting) return;
   // 回放模式和 Mod 由 OSR 决定；用户不能通过普通转谱控件覆盖它们。
   if (replayRequested.value && state.replayConvert) {
     logLoad('回放预览不允许手动转谱，请清除转谱选项后继续');
@@ -1073,6 +1103,8 @@ export async function loadPreview() {
       storyboard: state.storyboard,
       showCursor: state.showCursor,
       showCatcher: state.showCatcher,
+      skinBytes: skinInput.current() ?? undefined,
+      beatmapSkinOverride: state.beatmapSkinOverride,
     };
     let webGpuFailure = '';
     const { createdSession, canvas } = await withRenderBackend(state.renderBackend, async (backend) => {
@@ -1616,6 +1648,23 @@ export function setStoryboard(value) {
     state.storyboard = false;
     logPlay(`故事板切换失败：${errorText(error)}`);
   }
+  render();
+}
+
+/** 切换谱面皮肤素材覆盖; 只替换渲染资源, 保留谱面, 音乐, 播放位置与 Mod. */
+export function setBeatmapSkinOverride(value) {
+  const enabled = Boolean(value);
+  if (!session) {
+    state.beatmapSkinOverride = enabled;
+    return;
+  }
+  try {
+    session.setBeatmapSkinOverride(enabled);
+  } catch (error) {
+    logPlay(`谱面皮肤覆盖切换失败: ${errorText(error)}`);
+    return;
+  }
+  state.beatmapSkinOverride = enabled;
   render();
 }
 

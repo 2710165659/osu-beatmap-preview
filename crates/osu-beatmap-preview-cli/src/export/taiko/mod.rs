@@ -22,8 +22,11 @@ pub(crate) fn render_taiko_gif(
     output_path: &std::path::Path,
     fps: Option<u32>,
     deadline: &osu_beatmap_preview_core::support::timeout::RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> osu_beatmap_preview_core::Result<()> {
-    let frames = animation_render::prepare_taiko_gif_frames(beatmap, mods, options, fps, deadline)?;
+    let frames = animation_render::prepare_taiko_gif_frames_with_skin(
+        beatmap, mods, options, fps, deadline, skin,
+    )?;
     // HD/FL 也复用稳定调色板；逐帧重新量化会让未变化的轨道和标签随音符明暗闪烁。
     super::save_animation_frames(
         frames,
@@ -106,8 +109,16 @@ mod tests {
                         &deadline,
                     )
                     .unwrap();
-                    render_taiko_gif(&beatmap, Some(&mods), options, &path, Some(10), &deadline)
-                        .unwrap();
+                    render_taiko_gif(
+                        &beatmap,
+                        Some(&mods),
+                        options,
+                        &path,
+                        Some(10),
+                        &deadline,
+                        None,
+                    )
+                    .unwrap();
                     frames
                 });
             let mut decode = gif::DecodeOptions::new();

@@ -26,10 +26,16 @@ mod remux;
 pub mod video;
 
 #[cfg(target_arch = "wasm32")]
+use std::sync::Arc;
+
+#[cfg(target_arch = "wasm32")]
 use osu_beatmap_preview_core::{
-    hitsound, parse_beatmap_bytes, BeatmapInfo, ImageData, RealtimeOptions, RealtimeSession,
-    ResourceBundle, StoryboardBundle,
+    hitsound, parse_beatmap_bytes, render::cpu::modes::mania::resolve_key_count,
+    render::geometry::GameMode, skin::Skin, BeatmapInfo, ImageData, RealtimeMode, RealtimeOptions,
+    RealtimeSession, ResourceBundle, StoryboardBundle,
 };
+#[cfg(target_arch = "wasm32")]
+use osu_beatmap_preview_skin::{load_skin, SkinSource, ZipSkinSource};
 
 /// 墙钟读数（毫秒）：时钟推进与音频位置锚定共用。
 #[cfg(target_arch = "wasm32")]
@@ -62,6 +68,11 @@ pub struct WebGpuSession {
     gpu: WebRenderer,
     /// 保留原始谱面，后台媒体包按同一难度绑定，资源更新不替换谱面。
     beatmap_bytes: Vec<u8>,
+    /// 保留当前 .osz 字节, 供运行时切谱面覆盖或切模式/键数时重装皮肤.
+    osz_bytes: Option<Vec<u8>>,
+    /// 用户 .osk 字节, 供切模式/键数, 切覆盖开关或补入媒体包时重装皮肤.
+    skin_bytes: Option<Vec<u8>>,
+    beatmap_skin_override: bool,
     /// `.osz` 里的自带音效条目（条目名 + 字节）；切 Mod 后按新候选名重新匹配装载。
     custom_samples: Vec<(String, Vec<u8>)>,
     /// 是否采用谱面自带音效（`ENABLE_BEATMAP_HITSOUND`）；运行时可切（`setBeatmapHitsound`）。
@@ -87,7 +98,7 @@ impl WebGpuSession {
     /// （音乐、背景、自带音效全部在 WASM 内解出）。
     ///
     /// `options`：`{ bid?, difficulty?, convert?, mods?, width, height, sampleRate?,
-    /// backend?, hitsoundEnabled?, hitsoundVolume?, musicVolume?, beatmapHitsound?, storyboard?, showCursor?, showCatcher?, replayBytes?, osuBytes? }`。
+    /// backend?, hitsoundEnabled?, hitsoundVolume?, musicVolume?, beatmapHitsound?, storyboard?, showCursor?, showCatcher?, skinBytes?, beatmapSkinOverride?, replayBytes?, osuBytes? }`。
     /// `osuBytes` 为可选外部谱面，提供时 `bytes` 必须为包含对应难度的 `.osz`。
     /// 有 `replayBytes` 时按回放 MD5 选谱并拒绝转谱和用户 Mod，输入需为完整谱面包。
     /// 难度选择优先 `difficulty`（压缩包条目名），其次 `bid`（`BeatmapID`），都没有时
@@ -165,6 +176,8 @@ impl WebGpuSession {
             }
         }
         let use_beatmap_samples = option_bool(&options, "beatmapHitsound").unwrap_or(true);
+        let skin_bytes = option_bytes(&options, "skinBytes")?;
+        let beatmap_skin_override = option_bool(&options, "beatmapSkinOverride").unwrap_or(false);
 
         // 背景视频的时间偏移来自 `Video` 事件；视频本体由会话按需解码。
         let video_start_ms = beatmap
@@ -191,6 +204,7 @@ impl WebGpuSession {
         // 开关联动——这里不丢背景资源，关闭故事板后背景照常显示。
         bundle.storyboard =
             build_storyboard(&content, &bytes).map_err(|error| JsValue::from_str(&error))?;
+        let osz_bytes = (!is_plain_osu(&bytes)).then_some(bytes);
         realtime.storyboard_enabled = option_bool(&options, "storyboard").unwrap_or(false);
         // 背景暗化系数同步给会话：故事板精灵的亮度（1 − dim）由此而来，
         // 与背景图/背景视频的预暗化同一系数。
@@ -215,6 +229,14 @@ impl WebGpuSession {
             session.set_music(Some(music));
         }
         load_samples(&mut session, &content.samples, use_beatmap_samples);
+        if let Some(skin) = build_session_skin(
+            &session,
+            skin_bytes.as_deref(),
+            osz_bytes.as_deref(),
+            beatmap_skin_override,
+        )? {
+            session.set_skin(Some(skin)).map_err(js_error)?;
+        }
 
         let (width, height) = session.options().render.dimensions();
         let backend = js_sys::Reflect::get(&options, &JsValue::from_str("backend"))
@@ -235,6 +257,9 @@ impl WebGpuSession {
             inner: session,
             gpu,
             beatmap_bytes: content.beatmap,
+            osz_bytes,
+            skin_bytes,
+            beatmap_skin_override,
             custom_samples: content.samples,
             use_beatmap_samples,
             background_source,
@@ -471,12 +496,44 @@ impl WebGpuSession {
         self.inner.set_show_catcher(enabled).map_err(js_error)
     }
 
+    /// 热切换或清除用户 .osk 皮肤; 失败时抛错并保留旧皮肤与会话状态.
+    #[wasm_bindgen(js_name = setSkin)]
+    pub fn set_skin(&mut self, bytes: Option<Vec<u8>>) -> Result<(), JsValue> {
+        let skin = build_session_skin(
+            &self.inner,
+            bytes.as_deref(),
+            self.osz_bytes.as_deref(),
+            self.beatmap_skin_override,
+        )?;
+        self.inner.set_skin(skin).map_err(js_error)?;
+        self.skin_bytes = bytes;
+        Ok(())
+    }
+
+    /// 切换 .osz 谱面皮肤素材覆盖开关 (默认关闭); 失败时抛错并保留旧状态.
+    #[wasm_bindgen(js_name = setBeatmapSkinOverride)]
+    pub fn set_beatmap_skin_override(&mut self, enabled: bool) -> Result<(), JsValue> {
+        if self.beatmap_skin_override == enabled {
+            return Ok(());
+        }
+        let skin = build_session_skin(
+            &self.inner,
+            self.skin_bytes.as_deref(),
+            self.osz_bytes.as_deref(),
+            enabled,
+        )?;
+        self.inner.set_skin(skin).map_err(js_error)?;
+        self.beatmap_skin_override = enabled;
+        Ok(())
+    }
+
     /// 热切换当前会话的 mod，数组中的每项对应一个独立 token。
     ///
     /// 转谱会改变目标模式与所需样本，切换后按新谱面重新装载样本并重建时间轴。
     pub fn set_mods(&mut self, mods: JsValue) -> Result<(), JsValue> {
         let values = serde_wasm_bindgen::from_value::<Vec<String>>(mods)
             .map_err(|error| JsValue::from_str(&format!("mod 参数无效：{error}")))?;
+        let prev_skin_key = session_skin_key(&self.inner);
         self.inner.set_mods(values, wall_ms()).map_err(js_error)?;
         let Self {
             inner,
@@ -485,6 +542,18 @@ impl WebGpuSession {
             ..
         } = self;
         load_samples(inner, custom_samples, *use_beatmap_samples);
+        if session_skin_key(&self.inner) != prev_skin_key
+            && (self.skin_bytes.is_some()
+                || (self.beatmap_skin_override && self.osz_bytes.is_some()))
+        {
+            let skin = build_session_skin(
+                &self.inner,
+                self.skin_bytes.as_deref(),
+                self.osz_bytes.as_deref(),
+                self.beatmap_skin_override,
+            )?;
+            self.inner.set_skin(skin).map_err(js_error)?;
+        }
         Ok(())
     }
 
@@ -996,6 +1065,60 @@ pub fn supported_mods(mode: &str, level: Option<String>) -> Result<js_sys::Array
         list.push(&JsValue::from_str(&token));
     }
     Ok(list)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn session_skin_key(session: &RealtimeSession) -> (GameMode, u8) {
+    let mode = match session.mode() {
+        RealtimeMode::Standard => GameMode::Standard,
+        RealtimeMode::Taiko => GameMode::Taiko,
+        RealtimeMode::Catch => GameMode::Catch,
+        RealtimeMode::Mania => GameMode::Mania,
+    };
+    let keys = if mode == GameMode::Mania {
+        resolve_key_count(session.beatmap()).unwrap_or(4) as u8
+    } else {
+        0
+    };
+    (mode, keys)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn build_session_skin(
+    session: &RealtimeSession,
+    skin_bytes: Option<&[u8]>,
+    osz_bytes: Option<&[u8]>,
+    beatmap_skin_override: bool,
+) -> Result<Option<Arc<Skin>>, JsValue> {
+    let mut user_source = skin_bytes
+        .map(ZipSkinSource::from_bytes)
+        .transpose()
+        .map_err(|error| JsValue::from_str(&format!("皮肤包无效: {error}")))?;
+    let mut beatmap_source = if beatmap_skin_override {
+        osz_bytes
+            .map(ZipSkinSource::from_bytes)
+            .transpose()
+            .map_err(|error| JsValue::from_str(&format!("谱面包皮肤读取失败: {error}")))?
+    } else {
+        None
+    };
+
+    if user_source.is_none() && beatmap_source.is_none() {
+        return Ok(None);
+    }
+
+    let (mode, keys) = session_skin_key(session);
+    let loaded = load_skin(
+        user_source.as_mut().map(|s| s as &mut dyn SkinSource),
+        beatmap_source.as_mut().map(|s| s as &mut dyn SkinSource),
+        mode,
+        keys,
+    );
+    // 仅启用谱面覆盖且未命中贴图时返回 None, 保留无皮肤路径; 有用户皮肤时允许纯 skin.ini.
+    if user_source.is_none() && !loaded.has_textures {
+        return Ok(None);
+    }
+    Ok(Some(Arc::new(loaded.skin)))
 }
 
 #[cfg(target_arch = "wasm32")]

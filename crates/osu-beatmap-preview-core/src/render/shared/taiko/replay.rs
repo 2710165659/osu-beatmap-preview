@@ -140,11 +140,37 @@ impl ReplayRenderPlan {
     pub fn draw_frame(&self, image: &mut Img, time: i64) {
         self.draw_to(image, time);
     }
+    pub fn draw_frame_with_skin(
+        &self,
+        image: &mut Img,
+        time: i64,
+        skin: Option<&Arc<crate::skin::Skin>>,
+    ) {
+        let Some(skin) = skin else {
+            self.draw_frame(image, time);
+            return;
+        };
+        let mut target = crate::render::shared::draw::SkinnedImg::new(image, Some(skin), time);
+        self.draw_to(&mut target, time);
+    }
     pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, time: i64) {
         self.draw_to(scene, time);
     }
     pub fn draw_overlay(&self, image: &mut Img, time: i64) {
         self.overlay_to(image, time);
+    }
+    pub fn draw_overlay_with_skin(
+        &self,
+        image: &mut Img,
+        time: i64,
+        skin: Option<&Arc<crate::skin::Skin>>,
+    ) {
+        let Some(skin) = skin else {
+            self.draw_overlay(image, time);
+            return;
+        };
+        let mut target = crate::render::shared::draw::SkinnedImg::new(image, Some(skin), time);
+        self.overlay_to(&mut target, time);
     }
     pub fn draw_scene_overlay(&self, scene: &mut FrameSceneBuilder, time: i64) {
         self.overlay_to(scene, time);
@@ -166,15 +192,32 @@ impl ReplayRenderPlan {
                 judgement_line_x(&self.layout) as f64,
                 gif_row_center_y(0, &self.layout) as f64,
             ];
+            let scale = self.layout.row_height as f64 / TAIKO_BASE_HEIGHT;
+            let age = time as f64 - event.time;
+            if let Some(skin) = target.skin().cloned() {
+                let strong =
+                    self.objects[event.object_id].hit_object.hitsound & HIT_SOUNDS_STRONG != 0;
+                if feedback::draw_judgement_skinned(
+                    target,
+                    &skin,
+                    event.result,
+                    strong,
+                    position,
+                    scale,
+                    age,
+                ) {
+                    continue;
+                }
+            }
             feedback::draw_judgement(
                 target,
                 &self.feedback,
                 event.result,
                 event.id,
                 position,
-                self.layout.row_height as f64 / TAIKO_BASE_HEIGHT,
+                scale,
                 self.layout.row_height,
-                time as f64 - event.time,
+                age,
             );
         }
         if let Some(timeline) = &self.flashlight {
@@ -213,7 +256,19 @@ impl ReplayRenderPlan {
         let center_y = gif_row_center_y(0, layout);
         let left = judgement_line_x(layout);
         let right = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
-        target.shared_sprite(&self.track, 0, gif_row_top(0, layout));
+        let skin = target.skin().cloned();
+        if let Some(skin) = skin
+            .as_deref()
+            .filter(|skin| crate::render::cpu::modes::taiko::skin::has_track_skin(skin))
+        {
+            crate::render::cpu::modes::taiko::skin::draw_track_background(
+                target,
+                layout,
+                Some(skin),
+            );
+        } else {
+            target.shared_sprite(&self.track, 0, gif_row_top(0, layout));
+        }
         for line in &self.lines {
             let alpha =
                 crate::render::cpu::modes::taiko::animation::measure_line_alpha(line.time, time);
@@ -240,9 +295,8 @@ impl ReplayRenderPlan {
                 let state = TaikoReplayDrawState::from(&self.gameplay.objects[id]);
                 draw_hit_object_state(target, object, layout, 0, time, &mut cache, Some(&state));
             }
-            for (sprite, (x, y), alpha) in self.autoplay.sprites(layout, 0, time, &mut cache) {
-                target.sprite_opacity(&Arc::new(sprite), x, y, alpha);
-            }
+            self.autoplay
+                .draw_to_canvas(target, layout, time, &mut cache);
         });
     }
 }

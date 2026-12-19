@@ -9,9 +9,10 @@ use osu_beatmap_preview_core::model::{Beatmap, TimingPoint};
 use osu_beatmap_preview_core::processing::parse::round_half_even;
 use osu_beatmap_preview_core::processing::timeline::TimeAxis;
 use osu_beatmap_preview_core::render::cpu::modes::catch::png::{
-    ceil_div, predominant_measure_aligned_height, render_catch_png_scene, CatchPngLayout,
+    ceil_div, predominant_measure_aligned_height, render_catch_png_scene_with_skin, CatchPngLayout,
     RedlineSection, TimingLine,
 };
+use osu_beatmap_preview_core::skin::Skin;
 use osu_beatmap_preview_core::support::error::{PreviewError, Result};
 use osu_beatmap_preview_core::support::timeout::RequestDeadline;
 use osu_beatmap_preview_core::{
@@ -238,6 +239,7 @@ pub(crate) fn render_catch_grid(
     time_axis: TimeAxis,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         beatmap,
@@ -247,6 +249,7 @@ pub(crate) fn render_catch_grid(
         segment,
         deadline,
         None,
+        skin,
     )
 }
 
@@ -256,6 +259,7 @@ pub(super) fn render_replay_grid(
     output_path: &Path,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         &prepared.beatmap,
@@ -265,9 +269,11 @@ pub(super) fn render_replay_grid(
         segment,
         deadline,
         Some((prepared, gameplay)),
+        skin,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_grid(
     beatmap: &Beatmap,
     output_path: &Path,
@@ -276,6 +282,7 @@ fn render_grid(
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
     replay: Option<(&PreparedCatch, &GameplayTimeline)>,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     deadline.check()?;
     let hit_objects = match beatmap.hit_objects.as_catch() {
@@ -347,7 +354,7 @@ fn render_grid(
         layout.state_panel_width =
             osu_beatmap_preview_core::render::cpu::modes::catch::png::replay::state_panel_width();
         layout.image_width += layout.column_count * layout.state_panel_width;
-        osu_beatmap_preview_core::render::cpu::modes::catch::png::replay::render_scene(
+        osu_beatmap_preview_core::render::cpu::modes::catch::png::replay::render_scene_with_skin(
             &layout,
             &render_objects,
             &timing_lines,
@@ -355,9 +362,10 @@ fn render_grid(
             prepared,
             gameplay,
             window.end_ms,
+            skin,
         )
     } else {
-        render_catch_png_scene(&layout, &render_objects, &timing_lines, time_axis)
+        render_catch_png_scene_with_skin(&layout, &render_objects, &timing_lines, time_axis, skin)
     };
 
     save_png(&image, output_path, deadline)?;

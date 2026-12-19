@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::render::canvas::{Img, Rgba};
+use crate::skin::{Skin, SkinSprite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SceneSize {
@@ -20,6 +21,19 @@ pub struct SceneRect {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+}
+
+impl SceneRect {
+    pub(crate) fn intersect(self, other: Self) -> Self {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        Self {
+            x,
+            y,
+            width: (self.x + self.width).min(other.x + other.width) - x,
+            height: (self.y + self.height).min(other.y + other.height) - y,
+        }
+    }
 }
 
 /// 带组合变换的贴图绘制参数：几何与混合字段同 [`DrawCommand::TransformedSprite`]。
@@ -113,6 +127,8 @@ pub struct FrameScene {
 }
 
 pub struct FrameSceneBuilder {
+    skin: Option<Arc<Skin>>,
+    skin_clips: Vec<SceneRect>,
     size: SceneSize,
     absolute_time_ms: i64,
     commands: Vec<DrawCommand>,
@@ -190,12 +206,56 @@ impl FrameScene {
 impl FrameSceneBuilder {
     pub fn new(width: u32, height: u32, absolute_time_ms: i64) -> Self {
         Self {
+            skin: None,
+            skin_clips: Vec::new(),
             size: SceneSize { width, height },
             absolute_time_ms,
             commands: Vec::new(),
             resources: BTreeMap::new(),
             resource_ids: HashMap::new(),
             next_resource: 0,
+        }
+    }
+
+    pub(crate) fn with_skin(mut self, skin: Option<&Arc<Skin>>) -> Self {
+        self.skin = skin.cloned();
+        self
+    }
+
+    pub(crate) fn skin(&self) -> Option<&Arc<Skin>> {
+        self.skin.as_ref()
+    }
+
+    pub(crate) fn skin_time_ms(&self) -> i64 {
+        self.absolute_time_ms
+    }
+
+    fn skin_clip(&self) -> SceneRect {
+        self.skin_clips.last().copied().unwrap_or(SceneRect {
+            x: 0.0,
+            y: 0.0,
+            width: self.width() as f32,
+            height: self.height() as f32,
+        })
+    }
+
+    pub(crate) fn skin_sprite(&mut self, sprite: &SkinSprite, spec: SpriteSpec) {
+        if !sprite.transparent && super::skin::visible(&spec, self.skin_clip()) {
+            self.transformed_sprite(Arc::clone(&sprite.image), spec);
+        }
+    }
+
+    pub(crate) fn skin_sprite_clipped(
+        &mut self,
+        sprite: &SkinSprite,
+        spec: SpriteSpec,
+        clip: SceneRect,
+    ) {
+        let clip = self.skin_clip().intersect(clip);
+        if !sprite.transparent && super::skin::visible(&spec, clip) {
+            self.push_clip(clip);
+            self.transformed_sprite(Arc::clone(&sprite.image), spec);
+            self.pop_clip();
         }
     }
 
@@ -214,10 +274,14 @@ impl FrameSceneBuilder {
     }
 
     pub fn push_clip(&mut self, rect: SceneRect) {
+        if self.skin.is_some() {
+            self.skin_clips.push(self.skin_clip().intersect(rect));
+        }
         self.commands.push(DrawCommand::PushClip(rect));
     }
 
     pub fn pop_clip(&mut self) {
+        self.skin_clips.pop();
         self.commands.push(DrawCommand::PopClip);
     }
 

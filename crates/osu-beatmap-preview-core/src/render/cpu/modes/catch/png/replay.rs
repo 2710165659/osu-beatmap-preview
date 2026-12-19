@@ -33,6 +33,29 @@ pub fn render_scene(
     gameplay: &GameplayTimeline,
     chart_end_time: i64,
 ) -> Img {
+    render_scene_with_skin(
+        layout,
+        render_objects,
+        timing_lines,
+        time_axis,
+        prepared,
+        gameplay,
+        chart_end_time,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_scene_with_skin(
+    layout: &CatchPngLayout,
+    render_objects: &[RenderObject],
+    timing_lines: &[TimingLine],
+    time_axis: TimeAxis,
+    prepared: &PreparedCatch,
+    gameplay: &GameplayTimeline,
+    chart_end_time: i64,
+    skin: Option<&Skin>,
+) -> Img {
     let mut image = render_background(layout, render_objects, timing_lines, time_axis);
     draw_miss_bands(
         &mut image,
@@ -41,7 +64,7 @@ pub fn render_scene(
         gameplay,
         chart_end_time as f64,
     );
-    draw_objects(&mut image, render_objects, layout);
+    draw_objects(&mut image, render_objects, layout, skin);
     let mut seed = 1337_u32.to_le_bytes();
     let _ = getrandom::getrandom(&mut seed);
     let labels = select_states(

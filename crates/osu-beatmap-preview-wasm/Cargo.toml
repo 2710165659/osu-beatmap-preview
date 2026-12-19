@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 md5 = "0.7"
 osu-beatmap-preview-core = { path = "../osu-beatmap-preview-core", features = ["replay"] }
 osu-beatmap-preview-renderer = { path = "../osu-beatmap-preview-renderer" }
+osu-beatmap-preview-skin = { path = "../osu-beatmap-preview-skin" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"

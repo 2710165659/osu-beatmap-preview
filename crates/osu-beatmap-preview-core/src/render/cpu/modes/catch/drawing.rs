@@ -4,8 +4,10 @@
 //! 内边框的实心圆，hyperdash 使用彩色外环，香蕉使用空心圆环。
 
 use crate::render::canvas::Img;
-use crate::render::scene::FrameSceneBuilder;
+use crate::render::scene::{FrameSceneBuilder, SpriteSpec};
+use crate::skin::{Skin, SkinSprite};
 
+use super::constants::OBJECT_RADIUS;
 use super::objects::{ObjType, RenderObject};
 
 const WHITE: [u8; 4] = [255, 255, 255, 255];
@@ -98,6 +100,97 @@ pub fn object_diameter(object_scale: f64, playfield_scale: f64, scale_factor: f6
     super::constants::OBJECT_RADIUS * 2.0 * object_scale * scale_factor * playfield_scale
 }
 
+/// 按物件类型与来源序号选择皮肤底图和叠层; 缺省底图时返回 None 回退到默认绘制.
+fn catch_object_sprites<'a>(
+    skin: &'a Skin,
+    object: &RenderObject,
+) -> Option<(&'a SkinSprite, Option<&'a SkinSprite>)> {
+    let assets = &skin.catch;
+    match object.object_type {
+        ObjType::Fruit => {
+            let (base, overlay) = match object.source_id % 4 {
+                0 => (&assets.fruit_pear, &assets.fruit_pear_overlay),
+                1 => (&assets.fruit_grapes, &assets.fruit_grapes_overlay),
+                2 => (&assets.fruit_apple, &assets.fruit_apple_overlay),
+                _ => (&assets.fruit_orange, &assets.fruit_orange_overlay),
+            };
+            base.as_ref().map(|sprite| (sprite, overlay.as_ref()))
+        }
+        ObjType::Droplet => assets
+            .fruit_drop
+            .as_ref()
+            .map(|sprite| (sprite, assets.fruit_drop_overlay.as_ref())),
+        ObjType::TinyDroplet => assets.fruit_drop.as_ref().map(|sprite| (sprite, None)),
+        ObjType::Banana => assets
+            .fruit_bananas
+            .as_ref()
+            .map(|sprite| (sprite, assets.fruit_bananas_overlay.as_ref())),
+    }
+}
+
+fn hyper_dash_fruit_color(skin: &Skin) -> [u8; 3] {
+    skin.config
+        .catch
+        .hyper_dash_fruit
+        .or(skin.config.catch.hyper_dash)
+        .map(|color| [color[0], color[1], color[2]])
+        .unwrap_or(crate::config::current().skin.HYPER_DASH)
+}
+
+/// 使用皮肤贴图绘制 Catch 物件; 返回 true 表示已由贴图替代, 无需重复默认绘制.
+pub(crate) fn draw_catch_object_skin(
+    skin: &Skin,
+    object: &RenderObject,
+    position: [f64; 2],
+    diameter: f64,
+    alpha: u8,
+    mut emit: impl FnMut(&SkinSprite, SpriteSpec),
+) -> bool {
+    if alpha == 0 {
+        return true;
+    }
+    let Some((base, overlay)) = catch_object_sprites(skin, object) else {
+        return false;
+    };
+    let center = position.map(|value| value as f32);
+    let sprite_scale = (diameter / (OBJECT_RADIUS * 2.0)) as f32;
+    let base_logical = base.logical_size();
+    let base_size = [
+        base_logical[0] * sprite_scale,
+        base_logical[1] * sprite_scale,
+    ];
+
+    if object.hyper_dash
+        && matches!(
+            object.object_type,
+            ObjType::Fruit | ObjType::Droplet | ObjType::TinyDroplet
+        )
+    {
+        let hyper = hyper_dash_fruit_color(skin);
+        let mut glow =
+            crate::render::skin::centered(center, [base_size[0] * 1.15, base_size[1] * 1.15]);
+        glow.color = [hyper[0], hyper[1], hyper[2], alpha];
+        glow.additive = true;
+        emit(base, glow);
+    }
+
+    let mut base_spec = crate::render::skin::centered(center, base_size);
+    base_spec.color = [object.color[0], object.color[1], object.color[2], alpha];
+    emit(base, base_spec);
+
+    if let Some(overlay) = overlay {
+        let overlay_logical = overlay.logical_size();
+        let overlay_size = [
+            overlay_logical[0] * sprite_scale,
+            overlay_logical[1] * sprite_scale,
+        ];
+        let mut overlay_spec = crate::render::skin::centered(center, overlay_size);
+        overlay_spec.color = [255, 255, 255, alpha];
+        emit(overlay, overlay_spec);
+    }
+    true
+}
+
 /// 下落、盘上与散出物件共用同一套场景几何和透明度规则。
 pub(crate) fn draw_catch_object_scene(
     scene: &mut FrameSceneBuilder,
@@ -108,6 +201,13 @@ pub(crate) fn draw_catch_object_scene(
 ) {
     if alpha == 0 {
         return;
+    }
+    if let Some(skin) = scene.skin().cloned() {
+        if draw_catch_object_skin(&skin, object, position, diameter, alpha, |sprite, spec| {
+            scene.skin_sprite(sprite, spec);
+        }) {
+            return;
+        }
     }
     let center = position.map(|value| value as f32);
     let radius = diameter as f32 / 2.0;
