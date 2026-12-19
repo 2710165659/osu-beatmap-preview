@@ -98,10 +98,37 @@ pub fn render_scene(
     gameplay: &GameplayTimeline,
     end: i64,
 ) -> Img {
+    render_scene_with_skin(
+        layout,
+        palette,
+        hit_objects,
+        timing_lines,
+        sv_changes,
+        time_axis,
+        prepared,
+        gameplay,
+        end,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_scene_with_skin(
+    layout: &ManiaPngLayout,
+    palette: &[Rgba],
+    hit_objects: &[ManiaHitObject],
+    timing_lines: &[TimingLine],
+    sv_changes: &[(i64, f64)],
+    time_axis: TimeAxis,
+    prepared: &PreparedMania,
+    gameplay: &GameplayTimeline,
+    end: i64,
+    skin: Option<&Skin>,
+) -> Img {
     let mut image = render_background(layout, prepared.keys, timing_lines, sv_changes, time_axis);
     draw_bands(&mut image, layout, prepared, gameplay, end);
     for object in hit_objects {
-        draw_png_hit_object(&mut image, object, palette, layout);
+        draw_png_hit_object(&mut image, object, palette, layout, skin);
     }
     draw_states(&mut image, layout, gameplay, end, time_axis);
     draw_judgements(&mut image, layout, prepared, gameplay, end);

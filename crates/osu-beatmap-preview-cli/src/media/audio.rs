@@ -54,7 +54,7 @@ impl OszLocation {
     /// 下载来源的缓存键沿用谱面集 ID（与既有缓存目录兼容）；本地 `.osz` 没有稳定的
     /// 数字 ID，改用「路径 + 大小 + 修改时间」的哈希：同一路径的文件被替换后缓存键
     /// 随之变化，不会把旧音频误当成新谱面的。
-    fn materialize(
+    pub(crate) fn materialize(
         self,
         request_bid: &str,
         cache_dir: &Path,

@@ -5,6 +5,7 @@ use crate::domain::shared::slider_path::{
     build_path, build_standard_slider_paths, path_position_at, slice_path, SliderPath,
 };
 use crate::render::canvas::Img;
+use crate::render::wgpu::modes::standard::skin as std_skin;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -473,6 +474,17 @@ pub fn draw_slider_ticks(
         if tick_alpha <= 0.0 {
             continue;
         }
+        if let Some(skin) = context.custom_skin.as_deref() {
+            if std_skin::draw_tick_skin(
+                frame,
+                context,
+                skin,
+                tick.center,
+                alpha_to_byte(tick_alpha),
+            ) {
+                continue;
+            }
+        }
         let sprite = &cache.slider_tick_sprites[&sprite_key];
         let sprite_id = color_id(ID_SLIDER_TICK + tick_size as u64, color);
         let image = with_alpha(&mut cache.resized_alpha, sprite, sprite_id, tick_alpha);
@@ -686,28 +698,56 @@ pub(super) fn draw_slider_ball_tracking(
         super::alpha::slider_path_progress(hit_object.slider_repeats.max(1) as i64, completion);
     let center = path_position_at(&slider_data.timing_path, progress);
 
+    let elapsed_ms = (snapshot_time - hit_object.start_time).max(0) as f64;
+    let point = [center.0 as f32, center.1 as f32];
     if tracking {
-        let follow = cache
-            .procedural
-            .entry((ID_FOLLOW, color))
-            .or_insert_with(|| {
-                build_follow_circle(
-                    context.slider_follow_size,
-                    context.frame_circle_diameter,
-                    color,
-                )
-            });
-        let img = with_alpha(
-            &mut cache.resized_alpha,
-            follow,
-            color_id(ID_FOLLOW, color),
-            alpha * 0.7,
-        );
-        let fx = py_round(center.0 - img.w as f64 / 2.0);
-        let fy = py_round(center.1 - img.h as f64 / 2.0);
-        frame.alpha_composite(img, fx, fy);
+        let drew_follow = context.custom_skin.as_deref().is_some_and(|skin| {
+            std_skin::draw_slider_follow_skin(
+                frame,
+                context,
+                skin,
+                point,
+                elapsed_ms,
+                alpha_to_byte(alpha),
+            )
+        });
+        if !drew_follow {
+            let follow = cache
+                .procedural
+                .entry((ID_FOLLOW, color))
+                .or_insert_with(|| {
+                    build_follow_circle(
+                        context.slider_follow_size,
+                        context.frame_circle_diameter,
+                        color,
+                    )
+                });
+            let img = with_alpha(
+                &mut cache.resized_alpha,
+                follow,
+                color_id(ID_FOLLOW, color),
+                alpha * 0.7,
+            );
+            let fx = py_round(center.0 - img.w as f64 / 2.0);
+            let fy = py_round(center.1 - img.h as f64 / 2.0);
+            frame.alpha_composite(img, fx, fy);
+        }
     }
-    {
+    let drew_ball = context.custom_skin.as_deref().is_some_and(|skin| {
+        std_skin::draw_slider_ball_skin(
+            frame,
+            context,
+            skin,
+            slider_data,
+            hit_object,
+            point,
+            completion,
+            elapsed_ms,
+            color,
+            alpha_to_byte(alpha),
+        )
+    });
+    if !drew_ball {
         let ball = cache
             .procedural
             .entry((ID_SLIDER_BALL, color))
@@ -820,6 +860,18 @@ pub fn draw_slider_reverse_arrows(
         );
         if effective_alpha <= 0.0 {
             continue;
+        }
+        if let Some(skin) = context.custom_skin.as_deref() {
+            if std_skin::draw_reverse_arrow_skin(
+                frame,
+                context,
+                skin,
+                center,
+                slider_data.reverse_angles[i],
+                alpha_to_byte(effective_alpha),
+            ) {
+                continue;
+            }
         }
 
         let angle_deg = -slider_data.reverse_angles[i].to_degrees();

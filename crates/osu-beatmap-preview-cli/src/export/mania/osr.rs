@@ -23,6 +23,7 @@ pub(crate) fn render_png(
     plan: &RenderPlan,
     path: &Path,
     deadline: &RequestDeadline,
+    skin: Option<&osu_beatmap_preview_core::skin::Skin>,
 ) -> Result<()> {
     let time_axis = TimeAxis::new(prepared.objects[0].start_time);
     let times = crate::application::legacy::resolve_time_points(
@@ -36,7 +37,7 @@ pub(crate) fn render_png(
         }
         _ => None,
     };
-    super::png::render_replay_grid(prepared, gameplay, path, segment, deadline)?;
+    super::png::render_replay_grid(prepared, gameplay, path, segment, deadline, skin)?;
     Ok(())
 }
 
@@ -50,16 +51,18 @@ pub(crate) fn render(
     storyboard: Option<MediaStoryboard>,
     audio: AudioSourceJob,
     deadline: &RequestDeadline,
+    skin: Option<Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     let beatmap = &prepared.beatmap;
     let first = prepared.objects[0].start_time;
     let last = prepared.last_end.max(gameplay.settlement_time).ceil() as i64;
     let schedule = time_plan::build(plan, beatmap, first, last)?;
-    let renderer = ReplayRenderPlan::new(
+    let renderer = ReplayRenderPlan::new_with_skin(
         Arc::clone(&prepared),
         Arc::clone(&gameplay),
         font::load()?,
         None,
+        skin.as_deref(),
     )?;
     let mut blank = Img::new(
         renderer.layout.image_width as u32,
@@ -73,10 +76,11 @@ pub(crate) fn render(
     let draw = |index: usize| {
         let time = schedule.times[index];
         let mut image = blank.clone();
-        renderer.draw_frame(&mut image, time);
+        renderer.draw_frame_with_skin(&mut image, time, skin.as_ref());
         Ok((image, time))
     };
-    let overlay = |image: &mut Img, time| renderer.draw_overlay(image, time);
+    let overlay =
+        |image: &mut Img, time| renderer.draw_overlay_with_skin(image, time, skin.as_ref());
     media::save_mp4_streamed(
         schedule.times.len(),
         schedule.start,

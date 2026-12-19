@@ -21,8 +21,10 @@ pub(crate) fn render_mania_gif(
     output_path: &std::path::Path,
     fps: Option<u32>,
     deadline: &osu_beatmap_preview_core::support::timeout::RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> osu_beatmap_preview_core::Result<()> {
-    let frames = animation::prepare_mania_gif_frames(beatmap, mods, options, fps, deadline)?;
+    let frames =
+        animation::prepare_mania_gif_frames_with_skin(beatmap, mods, options, fps, deadline, skin)?;
     let label_colors = super::gif_time_label_colors(
         mania_constants::gif::style::SHOW_TIME_LABEL,
         mania_constants::gif::style::IMAGE_BACKGROUND,

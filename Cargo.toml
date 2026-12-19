@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/osu-beatmap-preview-core",
+    "crates/osu-beatmap-preview-skin",
     "crates/osu-beatmap-preview-renderer",
     "crates/osu-beatmap-preview-cli",
     "crates/osu-beatmap-preview-wasm",

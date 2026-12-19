@@ -256,10 +256,38 @@ impl CatcherDisplay {
     }
 
     pub fn draw_notes_cpu(&self, frame: &mut Img, time: i64, layout: &AnimationLayout) {
+        self.draw_notes_cpu_with_skin(frame, time, layout, None);
+    }
+
+    pub(crate) fn draw_notes_cpu_with_skin(
+        &self,
+        frame: &mut Img,
+        time: i64,
+        layout: &AnimationLayout,
+        skin: Option<&crate::skin::Skin>,
+    ) {
         self.visible_notes_at(
             time,
             layout,
             |object, position, diameter, alpha, clip_bottom| {
+                let clip = clip_bottom.map(|bottom| SceneRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: layout.frame_width as f32,
+                    height: bottom.clamp(0, layout.frame_height) as f32,
+                });
+                if let Some(skin) = skin {
+                    if super::drawing::draw_catch_object_skin(
+                        skin,
+                        object,
+                        position,
+                        diameter,
+                        alpha,
+                        |sprite, spec| crate::render::skin::draw_cpu(frame, sprite, spec, clip),
+                    ) {
+                        return;
+                    }
+                }
                 draw_catch_object_clipped(frame, object, position, diameter, alpha, clip_bottom);
             },
         );
@@ -299,6 +327,22 @@ impl CatcherDisplay {
     }
 
     pub fn draw_catcher_cpu(&self, frame: &mut Img, time: i64, layout: &AnimationLayout) {
+        self.path.draw_cpu(frame, time, layout);
+    }
+
+    pub(crate) fn draw_catcher_cpu_with_skin(
+        &self,
+        frame: &mut Img,
+        time: i64,
+        layout: &AnimationLayout,
+        skin: Option<&std::sync::Arc<crate::skin::Skin>>,
+    ) {
+        if let Some(skin) = skin {
+            let mut target = crate::render::shared::draw::SkinnedImg::new(frame, Some(skin), time);
+            if self.path.draw_skin(&mut target, time, layout) {
+                return;
+            }
+        }
         self.path.draw_cpu(frame, time, layout);
     }
 

@@ -1,6 +1,8 @@
 //! Taiko 判定反馈遵循游戏内 Argon PRO 2022 的可见性与动画节奏。
 use crate::gameplay::events::HitResult;
 use crate::render::shared::replay::{feedback::FeedbackVisuals, overlay::OverlayCanvas};
+use crate::render::skin::centered;
+use crate::skin::{Skin, SkinAnimationMode};
 
 pub(super) fn draw_judgement(
     target: &mut impl OverlayCanvas,
@@ -71,6 +73,67 @@ pub(super) fn draw_judgement(
         rotation,
         parent_alpha,
     );
+    true
+}
+
+pub(super) fn draw_judgement_skinned(
+    target: &mut impl OverlayCanvas,
+    skin: &Skin,
+    result: HitResult,
+    strong: bool,
+    position: [f64; 2],
+    scale: f64,
+    age: f64,
+) -> bool {
+    let taiko = &skin.taiko;
+    let animation = match result {
+        HitResult::Great => {
+            if strong {
+                taiko.hit_300k.as_ref().or(taiko.hit_300.as_ref())
+            } else {
+                taiko.hit_300.as_ref()
+            }
+        }
+        HitResult::Ok => {
+            if strong {
+                taiko.hit_100k.as_ref().or(taiko.hit_100.as_ref())
+            } else {
+                taiko.hit_100.as_ref()
+            }
+        }
+        HitResult::Miss => taiko.hit_0.as_ref(),
+        _ => None,
+    };
+    let Some(animation) = animation else {
+        return false;
+    };
+
+    let duration = 800.0;
+    if !(0.0..duration).contains(&age) {
+        return true;
+    }
+
+    let default_fps = skin.config.general.animation_framerate.unwrap_or(60.0);
+    let Some(sprite) = animation.frame_at(age, default_fps, SkinAnimationMode::HoldLast) else {
+        return true;
+    };
+
+    let progress = (age / duration).clamp(0.0, 1.0);
+    let alpha = 1.0 - out_quint(progress);
+    let (y_offset, zoom) = if result == HitResult::Miss {
+        (60.0 * scale * progress.powi(3), 1.0)
+    } else {
+        let pop = 1.0 + 0.15 * (1.0 - (age / 120.0).clamp(0.0, 1.0));
+        (-20.0 * scale * progress, pop)
+    };
+    let [w, h] = sprite.logical_size();
+    let s = (scale * zoom) as f32;
+    let mut spec = centered(
+        [position[0] as f32, (position[1] + y_offset) as f32],
+        [w * s, h * s],
+    );
+    spec.color = [255, 255, 255, (alpha.clamp(0.0, 1.0) * 255.0).round() as u8];
+    target.skin_sprite(sprite, spec);
     true
 }
 

@@ -1,5 +1,7 @@
 //! Catch WGPU 实时帧源准备。
 
+use std::sync::Arc;
+
 use crate::domain::errors::{PreviewError, Result};
 use crate::domain::models::Beatmap;
 use crate::domain::mods::ModSettings;
@@ -14,6 +16,7 @@ use crate::render::cpu::modes::catch::objects::{
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
 use crate::render::wgpu::RealtimeFrameSource;
+use crate::skin::Skin;
 
 #[cfg(feature = "replay")]
 pub fn prepare_replay(
@@ -24,16 +27,20 @@ pub fn prepare_replay(
 ) -> Result<RealtimeFrameSource> {
     let plan =
         crate::render::shared::catch::ReplayRenderPlan::new(prepared, gameplay, font, dimensions)?;
-    Ok(RealtimeFrameSource::new(GameMode::Catch, move |time| {
-        let mut scene = FrameSceneBuilder::new(
-            plan.layout.frame_width as u32,
-            plan.layout.frame_height as u32,
-            time,
-        );
-        plan.draw_scene(&mut scene, time);
-        plan.draw_scene_overlay(&mut scene, time);
-        Ok(scene.finish())
-    }))
+    Ok(RealtimeFrameSource::new_with_skin(
+        GameMode::Catch,
+        move |time, skin| {
+            let mut scene = FrameSceneBuilder::new(
+                plan.layout.frame_width as u32,
+                plan.layout.frame_height as u32,
+                time,
+            )
+            .with_skin(skin);
+            plan.draw_scene(&mut scene, time);
+            plan.draw_scene_overlay(&mut scene, time);
+            Ok(scene.finish())
+        },
+    ))
 }
 
 /// 将 Catch 物件排序和难度换算固定到会话加载阶段。
@@ -70,15 +77,16 @@ pub fn prepare_realtime(
     // 与 MP4 导出用同一套画布布局：物件层就是 16:9 画布本身，
     // 否则 FL 遮罩只盖住 playfield，合成阶段补出的背景不会被压暗。
     let layout = build_video_animation_layout(difficulty.cs, difficulty.ar, OutputFormat::Mp4)
-        .with_hidden_kiai(beatmap, mods);
+        .with_hidden_kiai(beatmap, mods)
+        .with_kiai(beatmap);
     render_objects.sort_by_key(|object| std::cmp::Reverse(object.start_time));
     let start_times = render_objects
         .iter()
         .map(|object| object.start_time)
         .collect::<Vec<_>>();
-    Ok(RealtimeFrameSource::new(
+    Ok(RealtimeFrameSource::new_with_skin(
         GameMode::Catch,
-        move |absolute_time_ms| {
+        move |absolute_time_ms, skin| {
             Ok(render_scene(
                 &render_objects,
                 &start_times,
@@ -86,6 +94,7 @@ pub fn prepare_realtime(
                 &layout,
                 flashlight.as_ref(),
                 catcher.as_ref(),
+                skin,
             ))
         },
     ))
@@ -98,12 +107,14 @@ fn render_scene(
     layout: &AnimationLayout,
     flashlight: Option<&CatchFlashlight>,
     catcher: Option<&CatcherDisplay>,
+    skin: Option<&Arc<Skin>>,
 ) -> crate::render::scene::FrameScene {
     let mut scene = FrameSceneBuilder::new(
         layout.frame_width as u32,
         layout.frame_height as u32,
         absolute_time_ms,
-    );
+    )
+    .with_skin(skin);
     draw_scene(
         &mut scene,
         render_objects,

@@ -164,6 +164,7 @@ mod tests {
             format: OutputFormat::Mp4,
             fps: Some(30),
             requested_scale: None,
+            skin_tag: None,
             no_cache: true,
         }
     }

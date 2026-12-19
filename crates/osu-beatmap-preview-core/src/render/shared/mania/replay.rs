@@ -13,11 +13,19 @@ use crate::{
         shared::replay::{
             font::ArgonFont,
             hud::{self, HudLayout, HudVisuals},
-            overlay::OverlayCanvas,
+            overlay::{OverlayCanvas, SkinnedImg},
         },
         visibility::{ManiaHidden, VisibilityTimeline},
+        wgpu::modes::mania::{
+            layout::{LaneActivity, ManiaResolvedSkin},
+            skin::{
+                draw_judgement_scene, draw_keys, draw_lighting_effects, draw_note_scene,
+                draw_stage_background,
+            },
+        },
     },
     replay::preparation::mania::PreparedMania,
+    skin::Skin,
     Result,
 };
 use std::sync::Arc;
@@ -39,6 +47,8 @@ pub struct ReplayRenderPlan {
     sv_labels: Vec<(f64, Arc<Img>)>,
     holds: Vec<HoldVisual>,
     hit_effects: Option<super::hit_effects::HitEffects>,
+    resolved_skin: Option<ManiaResolvedSkin>,
+    activity: Option<LaneActivity>,
 }
 impl ReplayRenderPlan {
     pub fn new(
@@ -47,8 +57,26 @@ impl ReplayRenderPlan {
         font: Option<ArgonFont>,
         dimensions: Option<(u32, u32)>,
     ) -> Result<Self> {
-        Self::with_format(prepared, gameplay, font, dimensions, OutputFormat::Mp4)
+        Self::new_with_skin(prepared, gameplay, font, dimensions, None)
     }
+
+    pub fn new_with_skin(
+        prepared: Arc<PreparedMania>,
+        gameplay: Arc<GameplayTimeline>,
+        font: Option<ArgonFont>,
+        dimensions: Option<(u32, u32)>,
+        skin: Option<&Skin>,
+    ) -> Result<Self> {
+        Self::with_format_and_skin(
+            prepared,
+            gameplay,
+            font,
+            dimensions,
+            OutputFormat::Mp4,
+            skin,
+        )
+    }
+
     pub fn with_format(
         prepared: Arc<PreparedMania>,
         gameplay: Arc<GameplayTimeline>,
@@ -56,31 +84,71 @@ impl ReplayRenderPlan {
         dimensions: Option<(u32, u32)>,
         format: OutputFormat,
     ) -> Result<Self> {
+        Self::with_format_and_skin(prepared, gameplay, font, dimensions, format, None)
+    }
+
+    pub fn with_format_and_skin(
+        prepared: Arc<PreparedMania>,
+        gameplay: Arc<GameplayTimeline>,
+        font: Option<ArgonFont>,
+        dimensions: Option<(u32, u32)>,
+        format: OutputFormat,
+        external_skin: Option<&Skin>,
+    ) -> Result<Self> {
         let skin = load_mania_skin_config(prepared.keys, format);
-        let mut layout = if format == OutputFormat::Gif {
-            build_layout(&skin, format)
+        let resolved_skin = external_skin.map(|ext| {
+            ManiaResolvedSkin::resolve(ext, prepared.keys, &skin, format, dimensions, true)
+        });
+        let (layout, hit_position, combo_position, score_position) =
+            if let Some(resolved) = &resolved_skin {
+                (
+                    AnimationLayout {
+                        column_left_offsets: resolved.layout.column_left_offsets.clone(),
+                        column_widths: resolved.layout.column_widths.clone(),
+                        ..resolved.layout
+                    },
+                    resolved.hit_position,
+                    resolved.combo_position,
+                    resolved.score_position,
+                )
+            } else {
+                let mut layout = if format == OutputFormat::Gif {
+                    build_layout(&skin, format)
+                } else {
+                    build_video_layout(&skin, format)
+                };
+                reserve_hud_space(&mut layout);
+                if let Some((width, height)) = dimensions {
+                    let dx = (i64::from(width) - layout.image_width) / 2;
+                    let dy = (i64::from(height) - layout.image_height) / 2;
+                    layout.playfield_left += dx;
+                    layout.playfield_top += dy;
+                    layout.content.x += dx;
+                    layout.content.y += dy;
+                    layout.image_width = width.into();
+                    layout.image_height = height.into();
+                }
+                (
+                    layout,
+                    skin.hit_position,
+                    skin.combo_position,
+                    skin.score_position,
+                )
+            };
+        let track = if resolved_skin.is_some() {
+            // 皮肤路径直接按舞台组件绘制, 不使用预烘焙底图, 避免外部列宽触发超大分配.
+            Img::new(1, 1, [0; 4])
         } else {
-            build_video_layout(&skin, format)
+            let mut track = Img::new(
+                layout.segment_width as u32,
+                layout.playfield_height as u32,
+                [0; 4],
+            );
+            let mut track_layout = build_layout(&skin, format);
+            reserve_hud_space(&mut track_layout);
+            draw_segment_background(&mut track, 0, &track_layout);
+            track
         };
-        reserve_hud_space(&mut layout);
-        if let Some((width, height)) = dimensions {
-            let dx = (i64::from(width) - layout.image_width) / 2;
-            let dy = (i64::from(height) - layout.image_height) / 2;
-            layout.playfield_left += dx;
-            layout.playfield_top += dy;
-            layout.content.x += dx;
-            layout.content.y += dy;
-            layout.image_width = width.into();
-            layout.image_height = height.into();
-        }
-        let mut track = Img::new(
-            layout.segment_width as u32,
-            layout.playfield_height as u32,
-            [0; 4],
-        );
-        let mut track_layout = build_layout(&skin, format);
-        reserve_hud_space(&mut track_layout);
-        draw_segment_background(&mut track, 0, &track_layout);
         let scroll = build_scroll_map(
             &prepared.beatmap,
             &prepared.original_objects,
@@ -110,7 +178,7 @@ impl ReplayRenderPlan {
         };
         let time_range = compute_time_range(
             prepared.mods.settings.speed_multiplier,
-            skin.hit_position,
+            hit_position,
             scroll_speed,
         );
         let center = layout.playfield_left + layout.segment_width / 2;
@@ -121,10 +189,10 @@ impl ReplayRenderPlan {
                     layout.render_scale,
                 )
         };
-        let combo_center = [center, skin_y(skin.combo_position)];
+        let combo_center = [center, skin_y(combo_position)];
         let judgement_center = [
             center,
-            skin_y(skin.score_position).max(
+            skin_y(score_position).max(
                 combo_center[1]
                     + scale_px(
                         (38.0 / 2.0 + super::feedback::MAX_HEIGHT / 2.0 + 12.0).max(53.0),
@@ -207,6 +275,34 @@ impl ReplayRenderPlan {
             } else {
                 Vec::new()
             };
+        let activity = resolved_skin.is_some().then(|| {
+            let mut activity = LaneActivity::new(prepared.keys.max(1) as usize);
+            for event in &gameplay.events {
+                if event.kind == EventKind::Judgement && event.result.is_hit() {
+                    let lane = prepared.objects[event.object_id].lane as usize;
+                    activity.push_hit(lane, event.time);
+                }
+            }
+            for (object, state) in prepared.objects.iter().zip(&gameplay.objects) {
+                if !object.is_long_note {
+                    continue;
+                }
+                let lane = object.lane as usize;
+                for (index, &(start, holding)) in state.tracking.iter().enumerate() {
+                    if !holding {
+                        continue;
+                    }
+                    let end = state
+                        .tracking
+                        .get(index + 1)
+                        .map_or(gameplay.settlement_time, |p| p.0);
+                    let end = state.end.map_or(end, |p| end.min(p.0));
+                    activity.push_hold(lane, start, end);
+                }
+            }
+            activity.finish();
+            activity
+        });
         Ok(Self {
             layout,
             prepared,
@@ -224,19 +320,205 @@ impl ReplayRenderPlan {
             sv_labels,
             holds,
             hit_effects,
+            resolved_skin,
+            activity,
         })
     }
     pub fn draw_frame(&self, target: &mut Img, time: i64) {
         self.draw_to(target, time);
     }
+    pub fn draw_frame_with_skin(&self, target: &mut Img, time: i64, skin: Option<&Arc<Skin>>) {
+        if let (Some(skin), Some(resolved)) = (skin, self.resolved_skin.as_ref()) {
+            let mut skinned = SkinnedImg::new(target, Some(skin), time);
+            self.draw_skinned(&mut skinned, skin, resolved, time);
+        } else {
+            self.draw_frame(target, time);
+        }
+    }
     pub fn draw_scene(&self, target: &mut FrameSceneBuilder, time: i64) {
-        self.draw_to(target, time);
+        if let (Some(skin), Some(resolved)) = (target.skin().cloned(), self.resolved_skin.as_ref())
+        {
+            self.draw_skinned(target, &skin, resolved, time);
+        } else {
+            self.draw_to(target, time);
+        }
     }
     pub fn draw_overlay(&self, target: &mut Img, time: i64) {
         self.overlay_to(target, time);
     }
+    pub fn draw_overlay_with_skin(&self, target: &mut Img, time: i64, skin: Option<&Arc<Skin>>) {
+        let Some(skin) = skin else {
+            self.draw_overlay(target, time);
+            return;
+        };
+        let mut skinned = SkinnedImg::new(target, Some(skin), time);
+        if let Some(resolved) = self.resolved_skin.as_ref() {
+            self.overlay_skinned(&mut skinned, skin, resolved, time);
+        } else {
+            self.overlay_to(&mut skinned, time);
+        }
+    }
     pub fn draw_scene_overlay(&self, target: &mut FrameSceneBuilder, time: i64) {
-        self.overlay_to(target, time);
+        if let (Some(skin), Some(resolved)) = (target.skin().cloned(), self.resolved_skin.as_ref())
+        {
+            self.overlay_skinned(target, &skin, resolved, time);
+        } else {
+            self.overlay_to(target, time);
+        }
+    }
+
+    fn draw_skinned(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        skin: &Skin,
+        resolved: &ManiaResolvedSkin,
+        time: i64,
+    ) {
+        let l = &resolved.layout;
+        draw_stage_background(scene, skin, resolved);
+        let pressed_mask = self
+            .gameplay
+            .input_at(time as f64)
+            .map_or(0, |input| input.keys);
+        if resolved.keys_under_notes {
+            draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
+        }
+
+        let pos = self.scroll.position_at(time as f64);
+        let (lo, hi) = visible_pos_window(pos, l, self.pixels_per_unit, self.max_hold);
+        let hidden = (self.prepared.mods.fade_in || self.prepared.mods.settings.hidden)
+            .then(|| mania_note_cover(&self.visibility, time, l, self.prepared.mods.fade_in));
+        for id in self.starts.partition_point(|&p| p < lo)..self.starts.len() {
+            if self.starts[id] > hi {
+                break;
+            }
+            let source = &self.prepared.objects[id];
+            let state = &self.gameplay.objects[id];
+            let Some(opacity) = note_opacity(state, time as f64) else {
+                continue;
+            };
+            let lane = source.lane as usize;
+            let alpha = (255.0 * opacity).round() as u8;
+            let mut color = self.palette[lane];
+            color[3] = alpha;
+            let mut tint = [255, 255, 255, alpha];
+            let (y_start, y_end) = if source.is_long_note {
+                let visual = &self.holds[id];
+                let head_pos = visual.head_position(state, self.starts[id], pos, time as f64);
+                color = visual.dim(color, time as f64);
+                tint = visual.dim(tint, time as f64);
+                (
+                    resolved.y_at(head_pos, pos, self.pixels_per_unit),
+                    resolved.y_at(self.ends[id], pos, self.pixels_per_unit),
+                )
+            } else {
+                let y = resolved.y_at(self.starts[id], pos, self.pixels_per_unit);
+                (y, y)
+            };
+            draw_note_scene(
+                scene,
+                skin,
+                resolved,
+                lane,
+                source.is_long_note,
+                y_start,
+                y_end,
+                tint,
+                color,
+                shade(color),
+                hidden.as_ref(),
+                time as f64,
+            );
+        }
+
+        for (position, sprite) in &self.sv_labels {
+            let y = resolved.y_at(*position, pos, self.pixels_per_unit);
+            if (l.playfield_top..=l.playfield_top + l.playfield_height).contains(&y) {
+                scene.shared_sprite(
+                    sprite,
+                    (l.playfield_left - l.sv_info_margin_left + l.sv_label_inset).max(0),
+                    y - i64::from(sprite.h) / 2,
+                );
+            }
+        }
+
+        if !resolved.keys_under_notes {
+            draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
+        }
+
+        let drawn_lighting = self.activity.as_ref().is_some_and(|activity| {
+            draw_lighting_effects(scene, skin, resolved, activity, time as f64)
+        });
+        if !drawn_lighting {
+            if let Some(effects) = &self.hit_effects {
+                effects.draw(scene, time as f64, l);
+            }
+        }
+    }
+
+    fn overlay_skinned(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        skin: &Skin,
+        resolved: &ManiaResolvedSkin,
+        time: i64,
+    ) {
+        let l = &resolved.layout;
+        if self.prepared.mods.settings.flashlight {
+            scene.flashlight(
+                &mania_flashlight(&self.visibility, time, l, l.playfield_left),
+                PixelRect {
+                    x: 0,
+                    y: 0,
+                    width: l.image_width,
+                    height: l.image_height,
+                },
+            );
+        }
+        if let Some(event) = self
+            .gameplay
+            .events_between(time as f64 - super::feedback::LIFETIME, time as f64)
+            .iter()
+            .rev()
+            .find(|e| {
+                e.kind == EventKind::Judgement
+                    && e.maximum == crate::gameplay::events::HitResult::Perfect
+            })
+        {
+            let age = time as f64 - event.time;
+            if !draw_judgement_scene(
+                scene,
+                skin,
+                resolved,
+                event.result,
+                self.judgement_center,
+                age,
+            ) {
+                super::feedback::draw(
+                    scene,
+                    event.result,
+                    self.judgement_center,
+                    l.render_scale,
+                    age,
+                );
+            }
+        }
+        hud::draw(
+            scene,
+            HudLayout {
+                width: l.image_width,
+                height: l.image_height,
+                scale: l.render_scale,
+                time_axis: TimeAxis::new(self.prepared.objects[0].start_time),
+            },
+            &self.gameplay,
+            &self.hud,
+            time as f64,
+            self.prepared
+                .last_end
+                .max(self.gameplay.settlement_time)
+                .ceil() as i64,
+        );
     }
 
     fn draw_to(&self, target: &mut impl OverlayCanvas, time: i64) {
@@ -244,14 +526,8 @@ impl ReplayRenderPlan {
         target.shared_sprite(&self.track, l.playfield_left, l.playfield_top);
         let pos = self.scroll.position_at(time as f64);
         let (lo, hi) = visible_pos_window(pos, l, self.pixels_per_unit, self.max_hold);
-        let hidden = (self.prepared.mods.fade_in || self.prepared.mods.settings.hidden).then(|| {
-            mania_note_cover(
-                &self.visibility,
-                time,
-                l,
-                self.prepared.mods.fade_in,
-            )
-        });
+        let hidden = (self.prepared.mods.fade_in || self.prepared.mods.settings.hidden)
+            .then(|| mania_note_cover(&self.visibility, time, l, self.prepared.mods.fade_in));
         let stage_left = l.playfield_left + l.left_panel_width;
         let line = l.playfield_top + l.hit_position_y;
         let y_at = |p: f64| line - ((p - pos) * self.pixels_per_unit).round_ties_even() as i64;

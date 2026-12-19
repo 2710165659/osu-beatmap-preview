@@ -70,8 +70,57 @@ pub(super) fn draw(
             position[1] as f64,
             &context.frame_layout,
         );
+        if event.node_id.is_none()
+            && matches!(
+                event.result,
+                HitResult::Meh | HitResult::Ok | HitResult::Great
+            )
+            && age < 1000.0
+        {
+            draw_lighting(
+                image,
+                context,
+                event.object_id,
+                [x as f32, y as f32],
+                scale,
+                age,
+            );
+        }
         feedback::draw_judgement(image, visuals, event.result, event.id, [x, y], scale, age);
     }
+}
+
+fn draw_lighting(
+    image: &mut impl OverlayCanvas,
+    context: &RenderContext,
+    object_id: usize,
+    position: [f32; 2],
+    scale: f64,
+    age: f64,
+) {
+    let Some(skin) = image.skin().cloned() else {
+        return;
+    };
+    let Some(lighting) = skin.standard.lighting.as_ref() else {
+        return;
+    };
+    let color = context.combo_info[object_id].color_for_skin(Some(skin.as_ref()));
+    let opacity = if age < 200.0 {
+        0.5 * (age / 200.0)
+    } else {
+        0.5 * (1.0 - (age - 200.0) / 800.0)
+    };
+    let [w, h] = lighting.logical_size();
+    let zoom = scale as f32 * (0.8 + 0.4 * (age / 600.0).clamp(0.0, 1.0) as f32);
+    let mut spec = crate::render::skin::centered(position, [w * zoom, h * zoom]);
+    spec.color = [
+        color[0],
+        color[1],
+        color[2],
+        (opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
+    ];
+    spec.additive = true;
+    image.skin_sprite(lighting, spec);
 }
 
 #[cfg(test)]

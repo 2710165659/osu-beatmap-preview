@@ -1,0 +1,20 @@
+{
+  "name": "@your-scope/osu-preview",
+  "version": "1.6.2",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./wasm": "./index_bg.wasm"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "index_bg.wasm",
+    "index_bg.wasm.d.ts",
+    "LICENSE"
+  ]
+}

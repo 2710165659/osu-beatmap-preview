@@ -7,7 +7,7 @@ use osu_beatmap_preview_core::support::error::{PreviewError, Result};
 mod common;
 mod osr;
 mod osu;
-pub use common::{ExecutionOptions, OutputOptions, SourceOptions, ViewOptions};
+pub use common::{ExecutionOptions, OutputOptions, SkinOptions, SourceOptions, ViewOptions};
 pub use osr::{ReplayMode, ReplaySource, ScoreSelection};
 pub use osu::RulesetOptions;
 
@@ -18,6 +18,7 @@ pub struct RenderRequest {
     pub ruleset: RulesetOptions,
     pub view: ViewOptions,
     pub output: OutputOptions,
+    pub skin: SkinOptions,
     pub execution: ExecutionOptions,
     /// 预览叠加配置；回放执行由请求类型显式分派。
     pub gameplay: GameplayOptions,
@@ -35,6 +36,7 @@ impl RenderRequest {
             ruleset: RulesetOptions::default(),
             view: ViewOptions::default(),
             output: OutputOptions::default(),
+            skin: SkinOptions::default(),
             execution: ExecutionOptions::default(),
             gameplay: GameplayOptions::default(),
         }
@@ -75,6 +77,14 @@ impl RenderRequest {
         {
             return Err(PreviewError::new("--output-dir must not be empty"));
         }
+        if self
+            .skin
+            .path
+            .as_deref()
+            .is_some_and(|path| path.trim().is_empty())
+        {
+            return Err(PreviewError::new("--skin must not be empty"));
+        }
         if let Some(fps) = self.output.fps {
             validate_fps(fps)?;
         }
@@ -104,6 +114,7 @@ impl RenderRequest {
             },
             view: self.view,
             output: self.output,
+            skin: self.skin,
             execution: self.execution,
             gameplay: self.gameplay,
         })
@@ -127,6 +138,7 @@ pub(crate) struct ValidatedRequest {
     pub ruleset: ValidatedRulesetOptions,
     pub view: ViewOptions,
     pub output: OutputOptions,
+    pub skin: SkinOptions,
     pub execution: ExecutionOptions,
     /// 预览叠加配置；回放执行由请求类型显式分派。
     #[allow(dead_code)]

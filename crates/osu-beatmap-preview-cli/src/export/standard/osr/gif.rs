@@ -27,6 +27,7 @@ pub(crate) fn render_gif(
     plan: &RenderPlan,
     path: &Path,
     deadline: &RequestDeadline,
+    skin: Option<Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     render_with_config(
         beatmap,
@@ -36,9 +37,11 @@ pub(crate) fn render_gif(
         path,
         deadline,
         crate::config::current(),
+        skin,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_with_config(
     beatmap: &Beatmap,
     prepared: &PreparedStandard,
@@ -47,11 +50,12 @@ fn render_with_config(
     path: &Path,
     deadline: &RequestDeadline,
     runtime: &crate::config::RuntimeConfig,
+    skin: Option<Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     let standard_gif_sizing = standard_constants::gif::sizing();
     deadline.check()?;
     let axis = TimeAxis::new(prepared.objects[0].source.start_time);
-    let context = build_replay_context(beatmap, prepared, axis, OutputFormat::Gif);
+    let context = build_replay_context(beatmap, prepared, axis, OutputFormat::Gif).with_skin(skin);
     let config = &runtime.render.standard.gif;
     let speed = prepared.mods.settings.speed_multiplier;
     let duration_ms = plan
@@ -245,6 +249,7 @@ mod tests {
             format: crate::application::output_plan::OutputFormat::Gif,
             fps: Some(10),
             requested_scale: None,
+            skin_tag: None,
             no_cache: true,
         };
         let path = std::env::temp_dir().join(format!(
@@ -262,7 +267,7 @@ mod tests {
         );
         osu_beatmap_preview_core::config::with_config(Arc::clone(&core_config), || {
             render_with_config(
-                &beatmap, &prepared, &gameplay, &plan, &path, &deadline, &runtime,
+                &beatmap, &prepared, &gameplay, &plan, &path, &deadline, &runtime, None,
             )
         })
         .unwrap();
@@ -324,7 +329,7 @@ mod tests {
         assert!(
             osu_beatmap_preview_core::config::with_config(core_config, || {
                 render_with_config(
-                    &beatmap, &prepared, &gameplay, &plan, &path, &deadline, &runtime,
+                    &beatmap, &prepared, &gameplay, &plan, &path, &deadline, &runtime, None,
                 )
             })
             .is_err()

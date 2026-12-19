@@ -4,9 +4,10 @@ use super::animation_render::{
     gif_row_center_y, object_x, AnimationLayout, PreparedTaikoHitObject,
 };
 use super::constants::*;
-use super::notes::{cached_note_disc, RenderCache};
+use super::notes::{cached_note_disc, cached_note_disc_arc, RenderCache};
 use crate::render::canvas::Img;
-use crate::render::scene::{FrameSceneBuilder, SceneRect};
+use crate::render::scene::FrameSceneBuilder;
+use std::sync::Arc;
 
 fn hit_flight_offset(age: f64, row_height: i64) -> f64 {
     let travel =
@@ -30,9 +31,20 @@ struct Hit {
     flying: bool,
 }
 
+#[derive(Clone, Copy)]
+struct ActiveFlyingHit {
+    cx: i64,
+    cy: f64,
+    y: i64,
+    diameter: i64,
+    color: [u8; 3],
+    strong: bool,
+    alpha: f64,
+}
+
 pub struct Autoplay {
     hits: Vec<Hit>,
-    drum_sprites: [Img; 4],
+    drum_sprites: [Arc<Img>; 4],
     show_hit_effects: bool,
     show_key_overlay: bool,
 }
@@ -127,7 +139,7 @@ impl Autoplay {
                     sprite.put(x, y, [rgb[0], rgb[1], rgb[2], (255.0 * coverage) as u8]);
                 }
             }
-            sprite
+            Arc::new(sprite)
         });
         let config = crate::config::current();
         let (show_hit_effects, show_key_overlay) = match layout.output_format {
@@ -224,37 +236,102 @@ impl Autoplay {
         }
     }
 
-    pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, layout: &AnimationLayout, time: i64) {
-        AUTOPLAY_CACHE.with(|cache| {
-            let mut cache = cache.borrow_mut();
-            for (sprite, (x, y), alpha) in self.sprites(layout, 0, time, &mut cache) {
-                let destination = SceneRect {
-                    x: x as f32,
-                    y: y as f32,
-                    width: sprite.w as f32,
-                    height: sprite.h as f32,
-                };
-                scene.sprite(std::sync::Arc::new(sprite), destination, alpha as f32);
-            }
-        });
-    }
-
-    pub(crate) fn sprites(
+    pub fn draw_with_skin(
         &self,
+        image: &mut Img,
         layout: &AnimationLayout,
         row: i64,
         time: i64,
         cache: &mut RenderCache,
-    ) -> Vec<(Img, (i64, i64), f64)> {
+        skin: Option<&Arc<crate::skin::Skin>>,
+    ) {
+        let Some(skin) = skin else {
+            self.draw(image, layout, row, time, cache);
+            return;
+        };
+        let mut target = crate::render::shared::draw::SkinnedImg::new(image, Some(skin), time);
+        self.draw_to_canvas(&mut target, layout, time, cache);
+    }
+
+    pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, layout: &AnimationLayout, time: i64) {
+        AUTOPLAY_CACHE.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            self.draw_to_canvas(scene, layout, time, &mut cache);
+        });
+    }
+
+    pub(crate) fn draw_to_canvas(
+        &self,
+        target: &mut impl crate::render::shared::draw::OverlayCanvas,
+        layout: &AnimationLayout,
+        time: i64,
+        cache: &mut RenderCache,
+    ) {
+        let Some(skin) = target.skin().cloned() else {
+            for (sprite, (x, y), alpha) in self.sprites(layout, 0, time, cache) {
+                target.sprite_opacity(&Arc::new(sprite), x, y, alpha);
+            }
+            return;
+        };
+
+        let center_y = gif_row_center_y(0, layout) as f64;
+        let drum_x = layout.playfield_left as f64 + layout.left_panel_width as f64 / 2.0;
+
+        let drum_alpha = self.visit_hits(layout, 0, time, |hit| {
+            if super::skin::draw_note_sprite(
+                target,
+                &skin,
+                hit.strong,
+                hit.color,
+                [hit.cx as f32, hit.cy as f32],
+                hit.diameter as f32,
+                hit.alpha,
+            ) {
+                return;
+            }
+            let sprite = cached_note_disc_arc(
+                cache,
+                hit.color,
+                hit.diameter,
+                crate::render::geometry::scale_stroke_px(1.0, layout.render_scale),
+                false,
+            );
+            target.sprite_opacity(sprite, hit.cx - hit.diameter / 2, hit.y, hit.alpha);
+        });
+
+        for (index, alpha) in drum_alpha.into_iter().enumerate() {
+            if alpha <= 0.0 {
+                continue;
+            }
+            let rim = index / 2 != 0;
+            let right = index % 2 != 0;
+            if super::skin::draw_drum_press_skinned(target, layout, &skin, rim, right, alpha) {
+                continue;
+            }
+            let sprite = &self.drum_sprites[index];
+            target.sprite_opacity(
+                sprite,
+                (drum_x - sprite.w as f64 / 2.0).round() as i64,
+                (center_y - sprite.h as f64 / 2.0).round() as i64,
+                alpha,
+            );
+        }
+    }
+
+    fn visit_hits(
+        &self,
+        layout: &AnimationLayout,
+        row: i64,
+        time: i64,
+        mut draw: impl FnMut(ActiveFlyingHit),
+    ) -> [f64; 4] {
         let time = time as f64;
         let start = self.hits.partition_point(|hit| hit.time <= time - 1040.0);
         let end = self.hits.partition_point(|hit| hit.time <= time);
         let center_y = gif_row_center_y(row, layout) as f64;
-        let drum_x = layout.playfield_left as f64 + layout.left_panel_width as f64 / 2.0;
         let mut drum_alpha = [0.0f64; 4];
-        let mut sprites = Vec::new();
         for hit in &self.hits[start..end] {
-            // snapshot 已在谱面时间域；游戏默认 RateAdjustedHitAnimation=true，不能再乘 DT/HT。
+            // snapshot 已在谱面时间域; 游戏默认 RateAdjustedHitAnimation=true, 不能再乘 DT/HT.
             let age = time - hit.time;
             let alpha = if age < 40.0 {
                 1.0 - (1.0 - age / 40.0).powi(5)
@@ -281,42 +358,66 @@ impl Autoplay {
                 layout.normal_note_diameter
             };
             let diameter = (size as f64 * scale).round().max(1.0) as i64;
-            let color = if hit.rim {
-                RIM_NOTE_COLOR
-            } else {
-                CENTRE_NOTE_COLOR
-            };
+            // 击飞期间水平位置仍按物件的 SV 向左推进.
+            let cx = object_x(hit.source_time, time, hit.multiplier, layout);
+            let cy = center_y + offset;
+            let y = (cy - diameter as f64 / 2.0).round() as i64;
+            if y >= layout.image_height || y + diameter <= 0 {
+                continue;
+            }
+            draw(ActiveFlyingHit {
+                cx,
+                cy,
+                y,
+                diameter,
+                color: if hit.rim {
+                    RIM_NOTE_COLOR
+                } else {
+                    CENTRE_NOTE_COLOR
+                },
+                strong: hit.strong,
+                alpha: 1.0 - age / 800.0,
+            });
+        }
+        drum_alpha
+    }
+
+    pub(crate) fn sprites(
+        &self,
+        layout: &AnimationLayout,
+        row: i64,
+        time: i64,
+        cache: &mut RenderCache,
+    ) -> Vec<(Img, (i64, i64), f64)> {
+        let center_y = gif_row_center_y(row, layout) as f64;
+        let drum_x = layout.playfield_left as f64 + layout.left_panel_width as f64 / 2.0;
+        let mut sprites = Vec::new();
+        let drum_alpha = self.visit_hits(layout, row, time, |hit| {
             let sprite = cached_note_disc(
                 cache,
-                color,
-                diameter,
+                hit.color,
+                hit.diameter,
                 crate::render::geometry::scale_stroke_px(1.0, layout.render_scale),
                 false,
             );
-            // 游戏的竖直命中动画仍处于滚动容器中，水平位置继续按该物件的 SV 向左推进。
-            let x = object_x(hit.source_time, time, hit.multiplier, layout) - diameter / 2;
-            let y = (center_y + offset - diameter as f64 / 2.0).round() as i64;
-            // GIF 每格在独立画布内合成；击飞与视频一样只裁到画布边界。
+            let x = hit.cx - hit.diameter / 2;
             let (top, bottom) = (0, layout.image_height);
-            if y >= bottom || y + diameter <= top {
-                continue;
-            }
-            if y >= top && y + diameter <= bottom {
-                sprites.push((sprite.clone(), (x, y), 1.0 - age / 800.0));
+            if hit.y >= top && hit.y + hit.diameter <= bottom {
+                sprites.push((sprite.clone(), (x, hit.y), hit.alpha));
             } else {
                 let clipped = sprite.crop(
                     0,
-                    (top - y).max(0) as u32,
+                    (top - hit.y).max(0) as u32,
                     sprite.w,
-                    (bottom - y).min(diameter) as u32,
+                    (bottom - hit.y).min(hit.diameter) as u32,
                 );
-                sprites.push((clipped, (x, y.max(top)), 1.0 - age / 800.0));
+                sprites.push((clipped, (x, hit.y.max(top)), hit.alpha));
             }
-        }
+        });
         for (sprite, alpha) in self.drum_sprites.iter().zip(drum_alpha) {
             if alpha > 0.0 {
                 sprites.push((
-                    sprite.clone(),
+                    (**sprite).clone(),
                     (
                         (drum_x - sprite.w as f64 / 2.0).round() as i64,
                         (center_y - sprite.h as f64 / 2.0).round() as i64,

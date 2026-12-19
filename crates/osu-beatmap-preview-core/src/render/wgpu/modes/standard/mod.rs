@@ -29,6 +29,7 @@ use crate::render::wgpu::RealtimeFrameSource;
 
 #[cfg(feature = "replay")]
 pub mod osr;
+pub(crate) mod skin;
 
 struct PreparedSlider {
     data: Arc<SliderRenderData>,
@@ -133,9 +134,9 @@ fn source_from_context(
         &context.hit_objects,
         context.settings.preempt_ms,
     ));
-    Ok(RealtimeFrameSource::new(
+    Ok(RealtimeFrameSource::new_with_skin(
         GameMode::Standard,
-        move |absolute_time_ms| {
+        move |absolute_time_ms, skin| {
             #[cfg(feature = "replay")]
             if let Some(replay) = &replay {
                 return Ok(osr::render(
@@ -146,6 +147,7 @@ fn source_from_context(
                     &follow_points,
                     replay,
                     absolute_time_ms,
+                    skin,
                 ));
             }
 
@@ -161,6 +163,7 @@ fn source_from_context(
                 &follow_points,
                 absolute_time_ms,
                 &indexes,
+                skin,
             ))
         },
     ))
@@ -201,12 +204,14 @@ fn render_scene(
     follow_points: &PreparedFollowPoints,
     time: i64,
     visible: &[usize],
+    skin: Option<&Arc<crate::skin::Skin>>,
 ) -> FrameScene {
     let mut scene = FrameSceneBuilder::new(
         context.frame_layout.frame_width as u32,
         context.frame_layout.frame_height as u32,
         time,
-    );
+    )
+    .with_skin(skin);
     // 保留透明底层以维持空时间点的场景命令契约；实际背景由画布合成阶段提供。
     scene.rectangle(
         rect(
@@ -260,30 +265,20 @@ fn render_scene(
     }
     if let Some(cache) = &context.autoplay {
         let cursor = cache.get(context);
-        cursor.visit_trail(
-            time,
+        cursor.draw(
+            &mut scene,
+            time as f64,
             context.frame_layout.scale,
-            |from, to, width, alpha| {
-                scene.line(
-                    [from[0] as f32, from[1] as f32],
-                    [to[0] as f32, to[1] as f32],
-                    width as f32,
-                    [255, 255, 255, alpha],
+            cursor.position_at(time),
+            |scene, sprite, x, y| {
+                let (w, h) = (sprite.w as f64, sprite.h as f64);
+                scene.sprite(
+                    Arc::clone(sprite),
+                    rect(x - w / 2.0, y - h / 2.0, w, h),
+                    1.0,
                 );
             },
         );
-        if let (Some(position), Some(sprite)) = (cursor.position_at(time), cursor.sprite_at(time)) {
-            scene.sprite(
-                Arc::clone(sprite),
-                rect(
-                    position[0] - sprite.w as f64 / 2.0,
-                    position[1] - sprite.h as f64 / 2.0,
-                    sprite.w as f64,
-                    sprite.h as f64,
-                ),
-                1.0,
-            );
-        }
     }
     scene.finish()
 }
@@ -295,16 +290,31 @@ fn draw_follow_points(
     prepared: &PreparedFollowPoints,
     time: i64,
 ) {
+    let skin = scene.skin().cloned();
     for (point, sprite) in context.follow_points.iter().zip(&prepared.sprites) {
         let (alpha, progress) = follow_point_state(point, time);
         if alpha <= 0.0 {
             continue;
         }
+        let world = follow_point_position(point, progress);
+        let center = to_frame_point(world.0, world.1, &context.frame_layout);
+        if skin.as_deref().is_some_and(|skin| {
+            skin::draw_follow_point_skin(
+                scene,
+                context,
+                skin,
+                center,
+                point.rotation,
+                (time as f64 - point.fade_in_time).max(0.0),
+                progress,
+                alpha_to_byte(alpha),
+            )
+        }) {
+            continue;
+        }
         let ratio = follow_point_height(&context.settings, context.frame_layout.scale, progress)
             / prepared.base_height;
         let side = sprite.w as f64 * ratio;
-        let world = follow_point_position(point, progress);
-        let center = to_frame_point(world.0, world.1, &context.frame_layout);
         scene.sprite(
             Arc::clone(sprite),
             rect(center.0 - side / 2.0, center.1 - side / 2.0, side, side),
@@ -331,14 +341,16 @@ fn draw_hit_circle(
         &context.settings,
     );
     let world = stacked_position(object, &context.settings);
+    let color = context.combo_info[index].color_for_skin(scene.skin().map(Arc::as_ref));
     draw_circle_piece(
         scene,
         context,
         digits,
         to_frame_point(world.0, world.1, &context.frame_layout),
-        context.combo_info[index].color,
+        color,
         alpha,
         context.combo_info[index].number,
+        skin::CircleKind::HitCircle,
     );
 }
 
@@ -365,7 +377,7 @@ fn draw_slider_state(
     tracking: bool,
 ) {
     let object = &context.hit_objects[index];
-    let color = context.combo_info[index].color;
+    let color = context.combo_info[index].color_for_skin(scene.skin().map(Arc::as_ref));
     let body_alpha = slider_body_alpha(object, time, &context.settings);
     let overlay_alpha =
         normal_object_alpha(object.start_time, object.end_time, time, &context.settings);
@@ -377,27 +389,26 @@ fn draw_slider_state(
     };
     if path.len() >= 2 && body_alpha > 0.0 {
         let alpha = alpha_to_byte(body_alpha);
-        let body = if context.settings.traceable {
-            context.style.background_color
-        } else {
-            let value = darken(color, 4.0);
-            [
-                value[0],
-                value[1],
-                value[2],
-                (alpha as f64 * ARGON_SLIDER_BODY_ALPHA).round() as u8,
-            ]
-        };
-        scene.slider_mesh(
-            path,
-            context.slider_body_width as f32,
-            [color[0], color[1], color[2], alpha],
-            body,
-        );
+        let (border, body) =
+            skin::slider_colors(context, scene.skin().map(Arc::as_ref), color, alpha);
+        scene.slider_mesh(path, context.slider_body_width as f32, border, body);
+    }
+    if body_alpha > 0.0 && snake_end >= 0.999 && !context.settings.traceable {
+        if let (Some(skin), Some(&tail)) = (scene.skin().cloned(), slider.full_path.last()) {
+            skin::draw_slider_end_skin(
+                scene,
+                context,
+                &skin,
+                tail,
+                color,
+                alpha_to_byte(body_alpha),
+            );
+        }
     }
     draw_ticks(scene, context, &slider.data, color, overlay_alpha, time);
     draw_reverse_arrows(
         scene,
+        context,
         slider,
         object,
         body_alpha,
@@ -427,6 +438,7 @@ fn draw_slider_state(
             color,
             head_alpha,
             context.combo_info[index].number,
+            skin::CircleKind::SliderStart,
         );
     }
 }
@@ -439,26 +451,36 @@ fn draw_ticks(
     parent_alpha: f64,
     time: i64,
 ) {
+    let skin = scene.skin().cloned();
     let diameter = (context.frame_circle_diameter as f64 * ARGON_SLIDER_TICK_SIZE_RATIO)
         .round()
         .max(1.0) as f32;
     for tick in &slider.ticks {
         let alpha =
             slider_tick_alpha(tick.time, tick.time_preempt, time, &context.settings) * parent_alpha;
-        if alpha > 0.0 {
-            scene.ring(
-                [tick.center.0 as f32, tick.center.1 as f32],
-                diameter / 2.0,
-                (diameter * ARGON_SLIDER_TICK_BORDER_RATIO as f32).max(1.0),
-                [color[0], color[1], color[2], alpha_to_byte(alpha)],
-            );
+        if alpha <= 0.0 {
+            continue;
         }
+        let alpha_byte = alpha_to_byte(alpha);
+        if skin
+            .as_deref()
+            .is_some_and(|skin| skin::draw_tick_skin(scene, context, skin, tick.center, alpha_byte))
+        {
+            continue;
+        }
+        scene.ring(
+            [tick.center.0 as f32, tick.center.1 as f32],
+            diameter / 2.0,
+            (diameter * ARGON_SLIDER_TICK_BORDER_RATIO as f32).max(1.0),
+            [color[0], color[1], color[2], alpha_byte],
+        );
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn draw_reverse_arrows(
     scene: &mut FrameSceneBuilder,
+    context: &RenderContext,
     slider: &PreparedSlider,
     object: &StandardHitObject,
     alpha: f64,
@@ -469,6 +491,7 @@ fn draw_reverse_arrows(
     if object.slider_repeats <= 1 || alpha <= 0.0 {
         return;
     }
+    let skin = scene.skin().cloned();
     for (index, &center) in slider.data.reverse_centers.iter().enumerate() {
         let opacity = crate::render::shared::standard::animation::reverse_arrow_opacity(
             object,
@@ -479,6 +502,18 @@ fn draw_reverse_arrows(
             alpha,
         );
         if opacity <= 0.0 {
+            continue;
+        }
+        if skin.as_deref().is_some_and(|skin| {
+            skin::draw_reverse_arrow_skin(
+                scene,
+                context,
+                skin,
+                center,
+                slider.data.reverse_angles[index],
+                alpha_to_byte(opacity),
+            )
+        }) {
             continue;
         }
         let arrow = &slider.reverse_arrows[index];
@@ -515,9 +550,15 @@ fn draw_slider_ball(
     let center =
         crate::domain::shared::slider_path::path_position_at(&slider.timing_path, progress);
     let point = [center.0 as f32, center.1 as f32];
+    let elapsed_ms = (time - object.start_time).max(0) as f64;
+    let alpha_byte = alpha_to_byte(alpha);
     let follow_radius = context.slider_follow_size as f32 / 2.0;
     let follow_border = (4.0 * context.frame_circle_diameter as f64 / 128.0).max(1.0) as f32;
-    if tracking {
+    if tracking
+        && !scene.skin().cloned().is_some_and(|skin| {
+            skin::draw_slider_follow_skin(scene, context, &skin, point, elapsed_ms, alpha_byte)
+        })
+    {
         scene.circle(
             point,
             (follow_radius - follow_border).max(0.0),
@@ -534,6 +575,13 @@ fn draw_slider_ball(
             follow_border,
             [color[0], color[1], color[2], alpha_to_byte(alpha * 0.7)],
         );
+    }
+    if scene.skin().cloned().is_some_and(|skin| {
+        skin::draw_slider_ball_skin(
+            scene, context, &skin, slider, object, point, completion, elapsed_ms, color, alpha_byte,
+        )
+    }) {
+        return;
     }
     let radius = context.slider_ball_size as f32 / 2.0;
     scene.circle(
@@ -578,7 +626,26 @@ fn draw_spinner(
     object: &StandardHitObject,
     time: i64,
 ) {
-    crate::render::cpu::modes::standard::spinner::draw_gpu(scene, context, object, time);
+    draw_spinner_state(scene, context, object, time, None);
+}
+
+fn draw_spinner_state(
+    scene: &mut FrameSceneBuilder,
+    context: &RenderContext,
+    object: &StandardHitObject,
+    time: i64,
+    rotation: Option<(f64, f64, f64)>,
+) {
+    if scene
+        .skin()
+        .cloned()
+        .is_some_and(|skin| skin::draw_spinner_skin(scene, context, &skin, object, time, rotation))
+    {
+        return;
+    }
+    crate::render::cpu::modes::standard::spinner::draw_gpu_state(
+        scene, context, object, time, rotation,
+    );
 }
 
 fn draw_approach_circle(
@@ -592,7 +659,19 @@ fn draw_approach_circle(
     else {
         return;
     };
-    let color = context.combo_info[index].color;
+    let color = context.combo_info[index].color_for_skin(scene.skin().map(Arc::as_ref));
+    if scene.skin().cloned().is_some_and(|skin| {
+        skin::draw_approach_skin(
+            scene,
+            &skin,
+            approach.center,
+            approach.diameter,
+            color,
+            approach.opacity,
+        )
+    }) {
+        return;
+    }
     scene.ring(
         [approach.center.0 as f32, approach.center.1 as f32],
         (approach.diameter / 2.0) as f32,
@@ -615,41 +694,70 @@ fn draw_circle_piece(
     color: [u8; 3],
     alpha: f64,
     number: u32,
+    kind: skin::CircleKind,
 ) {
     if alpha <= 0.0 {
         return;
     }
-    let diameter = context.frame_circle_diameter as f64;
-    let border = diameter * ARGON_BORDER_RATIO;
     let alpha = alpha_to_byte(alpha);
-    let dark = darken(color, 4.0);
-    let point = [center.0 as f32, center.1 as f32];
-    scene.circle(
-        point,
-        ((diameter - 1.0) / 2.0) as f32,
-        [dark[0], dark[1], dark[2], alpha],
-    );
-    scene.ring(
-        point,
-        (diameter / 2.0) as f32,
-        border as f32,
-        [255, 255, 255, alpha],
-    );
-    let outer = ((diameter - 4.0 * border).max(0.0) / 2.0) as f32;
-    scene.circle(point, outer, [color[0], color[1], color[2], alpha]);
-    let middle = (outer as f64 - 2.5 * border).max(0.0) as f32;
-    let middle_color = darken(color, 0.5);
-    scene.circle(
-        point,
-        middle,
-        [middle_color[0], middle_color[1], middle_color[2], alpha],
-    );
-    scene.circle(
-        point,
-        (middle as f64 - 2.5 * border).max(0.0) as f32,
-        [dark[0], dark[1], dark[2], alpha],
-    );
-    draw_number(scene, context, digit_masks, number, center, alpha);
+    let skin = scene.skin().cloned();
+    if !skin.as_deref().is_some_and(|skin| {
+        skin::draw_circle_base_skin(scene, context, skin, kind, center, color, alpha)
+    }) {
+        let diameter = context.frame_circle_diameter as f64;
+        let border = diameter * ARGON_BORDER_RATIO;
+        let dark = darken(color, 4.0);
+        let point = [center.0 as f32, center.1 as f32];
+        scene.circle(
+            point,
+            ((diameter - 1.0) / 2.0) as f32,
+            [dark[0], dark[1], dark[2], alpha],
+        );
+        scene.ring(
+            point,
+            (diameter / 2.0) as f32,
+            border as f32,
+            [255, 255, 255, alpha],
+        );
+        let outer = ((diameter - 4.0 * border).max(0.0) / 2.0) as f32;
+        scene.circle(point, outer, [color[0], color[1], color[2], alpha]);
+        let middle = (outer as f64 - 2.5 * border).max(0.0) as f32;
+        let middle_color = darken(color, 0.5);
+        scene.circle(
+            point,
+            middle,
+            [middle_color[0], middle_color[1], middle_color[2], alpha],
+        );
+        scene.circle(
+            point,
+            (middle as f64 - 2.5 * border).max(0.0) as f32,
+            [dark[0], dark[1], dark[2], alpha],
+        );
+    }
+
+    let overlay_above = skin
+        .as_deref()
+        .is_none_or(|skin| skin.config.general.hit_circle_overlay_above_number);
+    let draw_overlay = |scene: &mut FrameSceneBuilder| {
+        if let Some(skin) = skin.as_deref() {
+            skin::draw_circle_overlay_skin(scene, context, skin, kind, center, alpha);
+        }
+    };
+    let draw_num = |scene: &mut FrameSceneBuilder| {
+        if !skin
+            .as_deref()
+            .is_some_and(|skin| skin::draw_digits_skin(scene, context, skin, number, center, alpha))
+        {
+            draw_number(scene, context, digit_masks, number, center, alpha);
+        }
+    };
+    if overlay_above {
+        draw_num(scene);
+        draw_overlay(scene);
+    } else {
+        draw_overlay(scene);
+        draw_num(scene);
+    }
 }
 
 fn draw_number(

@@ -6,6 +6,7 @@ use super::objects::{ObjType, RenderObject};
 use super::route::{plan_banana_route, BananaRouteAnchor};
 use crate::render::canvas::Img;
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
+use crate::skin::SkinAnimationMode;
 
 const PLATE_COLOR: [u8; 3] = [0xff, 0xa7, 0x86];
 const PLATE_BORDER_COLOR: [u8; 3] = [0xbb, 0x48, 0x63];
@@ -15,12 +16,14 @@ struct Keyframe {
     time: f64,
     x: f64,
     dash: bool,
+    facing_left: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct CatcherPath {
     keys: Vec<Keyframe>,
     hyper_intervals: Vec<(f64, f64)>,
+    fail_intervals: Vec<(f64, f64)>,
     colors: Vec<(f64, [f64; 3], bool)>,
     replay_range: Option<(f64, f64)>,
 }
@@ -40,9 +43,11 @@ impl CatcherPath {
                     time: frame.time_ms as f64,
                     x: f64::from(frame.cursor[0]),
                     dash: frame.keys == 1,
+                    facing_left: false,
                 })
                 .collect(),
             hyper_intervals: Vec::new(),
+            fail_intervals: Vec::new(),
             colors: Vec::new(),
             replay_range: Some((
                 gameplay.document.frames[0].time_ms as f64,
@@ -104,6 +109,30 @@ impl CatcherPath {
                 path.hyper_intervals.push((time, end));
             }
         }
+        // 记录回放漏接后的接盘失败表情区间; 下一次命中会提前结束失败状态.
+        for event in &gameplay.events {
+            if event.kind != crate::gameplay::events::EventKind::Judgement {
+                continue;
+            }
+            if event.result.is_hit() {
+                if let Some(last) = path.fail_intervals.last_mut() {
+                    if last.1 > event.time {
+                        last.1 = event.time;
+                    }
+                }
+            } else if event.maximum != crate::gameplay::events::HitResult::LargeBonus {
+                let start = event.time;
+                let end = start + 500.0;
+                if let Some(last) = path.fail_intervals.last_mut() {
+                    if start <= last.1 {
+                        last.1 = last.1.max(end);
+                        continue;
+                    }
+                }
+                path.fail_intervals.push((start, end));
+            }
+        }
+        path.build_facing();
         path.build_colors();
         path
     }
@@ -111,6 +140,17 @@ impl CatcherPath {
     pub(super) fn active_at(&self, time: f64) -> bool {
         self.replay_range
             .is_none_or(|(start, end)| time >= start && time <= end)
+    }
+
+    fn build_facing(&mut self) {
+        let mut facing_left = false;
+        for i in 1..self.keys.len() {
+            let dx = self.keys[i].x - self.keys[i - 1].x;
+            if dx != 0.0 {
+                facing_left = dx < 0.0;
+            }
+            self.keys[i].facing_left = facing_left;
+        }
     }
 
     fn build_colors(&mut self) {
@@ -137,6 +177,7 @@ impl CatcherPath {
             time,
             x: x.clamp(0.0, PLAYFIELD_WIDTH),
             dash,
+            facing_left: false,
         });
     }
 
@@ -175,6 +216,43 @@ impl CatcherPath {
             .partition_point(|&(start, _)| start <= time);
         let hyper = hyper_index > 0 && time < self.hyper_intervals[hyper_index - 1].1;
         (dash, hyper)
+    }
+
+    fn is_fail_at(&self, time: f64) -> bool {
+        let index = self
+            .fail_intervals
+            .partition_point(|&(start, _)| start <= time);
+        index > 0 && time < self.fail_intervals[index - 1].1
+    }
+
+    /// 按预计算朝向二分查询当前翻转状态; 正在移动时取当前段方向, 静止时沿用最近一次非零位移方向.
+    fn facing_left_at(&self, time: f64) -> bool {
+        let index = self.keys.partition_point(|key| key.time <= time);
+        if index == 0 {
+            return false;
+        }
+        if let Some(next) = self.keys.get(index) {
+            let dx = next.x - self.keys[index - 1].x;
+            if dx != 0.0 {
+                return dx < 0.0;
+            }
+        }
+        self.keys[index - 1].facing_left
+    }
+
+    fn hyper_blend_at(&self, time: f64) -> f64 {
+        let index = self
+            .hyper_intervals
+            .partition_point(|&(start, _)| start <= time);
+        if index == 0 {
+            return 0.0;
+        }
+        let (start, end) = self.hyper_intervals[index - 1];
+        if time < end {
+            1.0 - (1.0 - ((time - start) / 180.0).clamp(0.0, 1.0)).powi(5)
+        } else {
+            (1.0 - ((time - end) / 180.0).clamp(0.0, 1.0)).powi(5)
+        }
     }
 
     /// 普通物件逐项移植 lazer AutoGenerator，包括其 Dash 分段插值规则。
@@ -260,14 +338,8 @@ impl CatcherPath {
         color.map(|v| v.round().clamp(0.0, 255.0) as u8)
     }
 
-    /// 固定时间采样而不是依赖输出帧率，使跳转和多段 GIF 保持相同拖尾。
-    fn plates(
-        &self,
-        time: i64,
-        layout: &AnimationLayout,
-        mut draw: impl FnMut(SceneRect, [u8; 4], bool),
-    ) {
-        // 与 lazer 一致：每 16ms 生成完整盘子，初始透明度 0.4，800ms 内按 OutQuint 淡出。
+    /// 与 lazer 一致: 每 16ms 采样残影, 初始透明度 0.4, 800ms 内按 OutQuint 淡出.
+    fn for_each_afterimage(&self, time: i64, mut emit: impl FnMut(f64, u8, bool)) {
         for sample in ((time - 800).div_euclid(16) + 1)..=time.div_euclid(16) {
             let at = (sample * 16) as f64;
             let (dash, hyper) = self.state_at(at);
@@ -276,6 +348,18 @@ impl CatcherPath {
             }
             let age = ((time as f64 - at) / 800.0).clamp(0.0, 1.0);
             let alpha = (102.0 * (1.0 - age).powi(5)).round() as u8;
+            emit(at, alpha, hyper);
+        }
+    }
+
+    /// 固定时间采样而不是依赖输出帧率，使跳转和多段 GIF 保持相同拖尾。
+    fn plates(
+        &self,
+        time: i64,
+        layout: &AnimationLayout,
+        mut draw: impl FnMut(SceneRect, [u8; 4], bool),
+    ) {
+        self.for_each_afterimage(time, |at, alpha, hyper| {
             let rgb = if hyper {
                 crate::config::current().skin.HYPER_DASH
             } else {
@@ -287,7 +371,7 @@ impl CatcherPath {
                 [rgb[0], rgb[1], rgb[2], alpha],
                 |rect, color| draw(rect, color, true),
             );
-        }
+        });
         let rgb = self.color_at(time as f64);
         plate_geometry(
             self.position_at(time),
@@ -323,7 +407,98 @@ impl CatcherPath {
         });
     }
 
+    pub(crate) fn draw_skin(
+        &self,
+        target: &mut impl crate::render::shared::draw::OverlayCanvas,
+        time: i64,
+        layout: &AnimationLayout,
+    ) -> bool {
+        let Some(skin) = target.skin().cloned() else {
+            return false;
+        };
+        let fail = self.is_fail_at(time as f64);
+        let kiai = layout.kiai_active_at(time);
+        let anim = if fail {
+            skin.catch.catcher_fail.as_ref()
+        } else if kiai {
+            skin.catch.catcher_kiai.as_ref()
+        } else {
+            None
+        }
+        .or(skin.catch.catcher_idle.as_ref());
+        let Some(anim) = anim else {
+            return false;
+        };
+        let default_fps = skin.config.general.animation_framerate.unwrap_or(60.0);
+        let Some(sprite) = anim.frame_at(time as f64, default_fps, SkinAnimationMode::Loop) else {
+            return false;
+        };
+
+        let size_scale = ((layout.object_scale * 2.0).abs() * layout.playfield_scale) as f32;
+        let logical = sprite.logical_size();
+        let width = logical[0] * size_scale;
+        let height = logical[1] * size_scale;
+        let y = (layout.playfield_top + STABLE_CATCHER_Y * layout.playfield_scale) as f32;
+        let hyper_color = skin
+            .config
+            .catch
+            .hyper_dash
+            .map(|c| [c[0], c[1], c[2]])
+            .unwrap_or(crate::config::current().skin.HYPER_DASH);
+        let hyper_after_color = skin
+            .config
+            .catch
+            .hyper_dash_after_image
+            .or(skin.config.catch.hyper_dash)
+            .map(|c| [c[0], c[1], c[2]])
+            .unwrap_or(hyper_color);
+
+        self.for_each_afterimage(time, |at, alpha, hyper| {
+            if alpha == 0 {
+                return;
+            }
+            let x =
+                (layout.playfield_left + self.position_at_f64(at) * layout.playfield_scale) as f32;
+            let signed_w = if self.facing_left_at(at) {
+                -width
+            } else {
+                width
+            };
+            let rgb = if hyper {
+                hyper_after_color
+            } else {
+                [255, 255, 255]
+            };
+            let mut spec = crate::render::skin::centered([x, y], [signed_w, height]);
+            spec.origin = [0.5, 0.0];
+            spec.color = [rgb[0], rgb[1], rgb[2], alpha];
+            spec.additive = true;
+            target.skin_sprite(sprite, spec);
+        });
+
+        let x = (layout.playfield_left + self.position_at(time) * layout.playfield_scale) as f32;
+        let signed_w = if self.facing_left_at(time as f64) {
+            -width
+        } else {
+            width
+        };
+        let blend = self.hyper_blend_at(time as f64);
+        let rgb: [u8; 3] = std::array::from_fn(|i| {
+            (255.0 + (hyper_color[i] as f64 - 255.0) * blend)
+                .round()
+                .clamp(0.0, 255.0) as u8
+        });
+        let mut spec = crate::render::skin::centered([x, y], [signed_w, height]);
+        spec.origin = [0.5, 0.0];
+        spec.color = [rgb[0], rgb[1], rgb[2], 255];
+        target.skin_sprite(sprite, spec);
+        true
+    }
+
     pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, time: i64, layout: &AnimationLayout) {
+        if self.draw_skin(scene, time, layout) {
+            return;
+        }
         // 渲染器按 Arc 身份缓存纹理，拖尾必须跨帧复用同一张白色贴图。
         static WHITE: std::sync::OnceLock<std::sync::Arc<Img>> = std::sync::OnceLock::new();
         let white = WHITE.get_or_init(|| std::sync::Arc::new(Img::new(1, 1, [255; 4])));
@@ -428,8 +603,10 @@ pub fn build_catcher_path(objects: &[RenderObject], circle_size: f64) -> Catcher
             time: initial_time,
             x: PLAYFIELD_WIDTH / 2.0,
             dash: false,
+            facing_left: false,
         }],
         hyper_intervals: Vec::new(),
+        fail_intervals: Vec::new(),
         colors: Vec::new(),
         replay_range: None,
     };
@@ -501,6 +678,7 @@ pub fn build_catcher_path(objects: &[RenderObject], circle_size: f64) -> Catcher
         index += 1;
     }
     path.keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+    path.build_facing();
     // 回放直接插值位置；到达 hyperdash 目标即结束状态，而非等待目标判定。
     for i in 0..path.hyper_intervals.len() {
         let (start, end) = path.hyper_intervals[i];

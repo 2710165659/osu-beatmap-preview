@@ -9,8 +9,9 @@ use osu_beatmap_preview_core::model::{Beatmap, TaikoHitObject};
 use osu_beatmap_preview_core::processing::parse::round_half_even;
 use osu_beatmap_preview_core::processing::timeline::TimeAxis;
 use osu_beatmap_preview_core::render::cpu::modes::taiko::png::{
-    render_taiko_png_scene, TaikoPngLayout,
+    render_taiko_png_scene_with_skin, TaikoPngLayout,
 };
+use osu_beatmap_preview_core::skin::Skin;
 use osu_beatmap_preview_core::support::error::{PreviewError, Result};
 use osu_beatmap_preview_core::support::timeout::RequestDeadline;
 use osu_beatmap_preview_core::{
@@ -34,6 +35,7 @@ pub(crate) fn render_taiko_grid(
     time_axis: TimeAxis,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         beatmap,
@@ -43,6 +45,7 @@ pub(crate) fn render_taiko_grid(
         segment,
         deadline,
         None,
+        skin,
     )
 }
 
@@ -52,6 +55,7 @@ pub(super) fn render_replay_grid(
     output_path: &Path,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         &prepared.beatmap,
@@ -61,9 +65,11 @@ pub(super) fn render_replay_grid(
         segment,
         deadline,
         Some((prepared, gameplay)),
+        skin,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_grid(
     beatmap: &Beatmap,
     output_path: &Path,
@@ -72,6 +78,7 @@ fn render_grid(
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
     replay: Option<(&PreparedTaiko, &GameplayTimeline)>,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     deadline.check()?;
     // 回放准备已处理 SW，直接使用准备后的物件，避免再次交换鼓面与鼓边。
@@ -177,7 +184,7 @@ fn render_grid(
     deadline.check()?;
 
     let image = if let Some((prepared, gameplay)) = replay {
-        osu_beatmap_preview_core::render::cpu::modes::taiko::png::replay::render_scene(
+        osu_beatmap_preview_core::render::cpu::modes::taiko::png::replay::render_scene_with_skin(
             &layout,
             &hit_objects,
             &mapper,
@@ -187,15 +194,17 @@ fn render_grid(
             prepared,
             gameplay,
             window.end_ms,
+            skin,
         )
     } else {
-        render_taiko_png_scene(
+        render_taiko_png_scene_with_skin(
             &layout,
             &hit_objects,
             &mapper,
             &timing_lines,
             &sv_changes,
             time_axis,
+            skin,
         )
     };
 

@@ -22,9 +22,10 @@ use std::cell::RefCell;
 use std::path::Path;
 
 use super::animation_render::{
-    build_multiplier_points, build_video_animation_layout, compute_time_range, draw_hit_objects,
-    draw_row_background, prepare_hit_objects_with_mods, prepare_measure_lines, taiko_flashlight,
-    taiko_visibility_timeline, AnimationLayout, MultiplierLookup,
+    build_multiplier_points, build_video_animation_layout, compute_time_range,
+    draw_hit_objects_with_skin, draw_row_background_with_skin, prepare_hit_objects_with_mods,
+    prepare_measure_lines, taiko_flashlight, taiko_visibility_timeline, AnimationLayout,
+    MultiplierLookup,
 };
 use super::notes::RenderCache;
 use super::timing::*;
@@ -42,6 +43,7 @@ pub(crate) fn render_taiko_video(
     time_axis: TimeAxis,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let hit_objects = apply_taiko_object_mods(taiko_hit_objects(beatmap), mods);
@@ -117,7 +119,7 @@ pub(crate) fn render_taiko_video(
                 taiko_constants::mp4::style::IMAGE_BACKGROUND,
             );
         }
-        draw_row_background(&mut bg, &layout, 0);
+        draw_row_background_with_skin(&mut bg, &layout, 0, skin.as_deref());
         bg
     };
 
@@ -131,7 +133,7 @@ pub(crate) fn render_taiko_video(
         let snapshot_time = frame_time_ms(start, frame_index, speed, fps);
         let mut canvas = static_bg.clone();
         TAIKO_VIDEO_CACHE.with(|cache| {
-            draw_hit_objects(
+            draw_hit_objects_with_skin(
                 &mut canvas,
                 &prepared_hit_objects,
                 &prepared_measure_lines,
@@ -139,13 +141,15 @@ pub(crate) fn render_taiko_video(
                 0,
                 snapshot_time,
                 &mut cache.borrow_mut(),
+                skin.as_ref(),
             );
-            autoplay.draw(
+            autoplay.draw_with_skin(
                 &mut canvas,
                 &layout,
                 0,
                 snapshot_time,
                 &mut cache.borrow_mut(),
+                skin.as_ref(),
             );
         });
         if let Some(timeline) = &flashlight {

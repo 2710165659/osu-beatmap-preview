@@ -9,8 +9,9 @@ use osu_beatmap_preview_core::model::{Beatmap, ManiaHitObject, TimingPoint};
 use osu_beatmap_preview_core::processing::parse::round_half_even;
 use osu_beatmap_preview_core::processing::timeline::TimeAxis;
 use osu_beatmap_preview_core::render::cpu::modes::mania::png::{
-    render_mania_png_scene, ManiaPngLayout, TimingLine,
+    merge_png_skin_columns, render_mania_png_scene_with_skin, ManiaPngLayout, TimingLine,
 };
+use osu_beatmap_preview_core::skin::Skin;
 use osu_beatmap_preview_core::support::error::Result;
 use osu_beatmap_preview_core::support::timeout::RequestDeadline;
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ pub(crate) fn render_mania_grid(
     time_axis: TimeAxis,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         beatmap,
@@ -37,6 +39,7 @@ pub(crate) fn render_mania_grid(
         segment,
         deadline,
         None,
+        skin,
     )
 }
 
@@ -46,6 +49,7 @@ pub(crate) fn render_replay_grid(
     output_path: &Path,
     segment: Option<PngSegment>,
     deadline: &RequestDeadline,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     render_grid(
         &prepared.beatmap,
@@ -55,6 +59,7 @@ pub(crate) fn render_replay_grid(
         segment,
         deadline,
         Some((prepared, gameplay)),
+        skin,
     )
 }
 
@@ -70,6 +75,7 @@ fn render_grid(
         &osu_beatmap_preview_core::replay::preparation::mania::PreparedMania,
         &osu_beatmap_preview_core::gameplay::timeline::GameplayTimeline,
     )>,
+    skin: Option<&Skin>,
 ) -> Result<PathBuf> {
     deadline.check()?;
     // 键数直接来自谱面 CS（模组不会改变原生 mania 轨道数）。
@@ -168,6 +174,7 @@ fn render_grid(
         beatmap_duration,
         chart_end_time,
         chart_start_time,
+        skin,
     )?;
     deadline.check()?;
 
@@ -179,7 +186,7 @@ fn render_grid(
         );
     }
     let image = if let Some((prepared, gameplay)) = replay {
-        osu_beatmap_preview_core::render::cpu::modes::mania::png::replay::render_scene(
+        osu_beatmap_preview_core::render::cpu::modes::mania::png::replay::render_scene_with_skin(
             &layout,
             &palette,
             &hit_objects,
@@ -189,9 +196,10 @@ fn render_grid(
             prepared,
             gameplay,
             window.end_ms,
+            skin,
         )
     } else {
-        render_mania_png_scene(
+        render_mania_png_scene_with_skin(
             &layout,
             key_count,
             &palette,
@@ -199,6 +207,7 @@ fn render_grid(
             &timing_lines,
             &sv_changes,
             time_axis,
+            skin,
         )
     };
     if replay.is_some() {
@@ -227,6 +236,7 @@ fn build_png_layout(
     beatmap_duration: i64,
     chart_end_time: i64,
     chart_start_time: i64,
+    skin: Option<&Skin>,
 ) -> Result<ManiaPngLayout> {
     let mania_png_sizing = mania_constants::png::sizing();
     let skin_config =
@@ -235,12 +245,16 @@ fn build_png_layout(
         crate::export::geometry::GameMode::Mania,
         crate::export::geometry::OutputFormat::Png,
     );
-    let (lane_widths, lane_left_offsets, skin_lane_area_width) =
+    let (lane_widths, lane_left_offsets, skin_lane_area_width) = if let Some(ext) = skin {
+        let (widths, gaps) = merge_png_skin_columns(ext, key_count, &skin_config);
+        super::animation::build_scaled_columns(&widths, &gaps, output_scale)
+    } else {
         super::animation::build_scaled_columns(
             &skin_config.column_widths,
             &skin_config.column_line_widths,
             output_scale,
-        );
+        )
+    };
     let logical_pixels_per_ms = crate::config::current()
         .render
         .mania

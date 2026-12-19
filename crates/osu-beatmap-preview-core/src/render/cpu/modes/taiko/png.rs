@@ -7,7 +7,9 @@ use crate::render::cpu::modes::taiko::constants as taiko_constants;
 use crate::model::TaikoHitObject;
 use crate::processing::timeline::TimeAxis;
 use crate::render::canvas::Img;
+use crate::render::skin::{centered, draw_cpu};
 use crate::render::text::{draw_text, text_size};
+use crate::skin::Skin;
 
 use super::animation::required_swell_hits;
 use super::constants::*;
@@ -238,6 +240,7 @@ fn draw_hit_object(
     mapper: &ScrollPositionMapper,
     layout: &TaikoPngLayout,
     cache: &mut RenderCache,
+    skin: Option<&Skin>,
 ) {
     if hit_object.hit_type & SWELL_FLAG != 0 {
         draw_swell_object(
@@ -247,6 +250,7 @@ fn draw_hit_object(
             layout,
             cache,
             layout.overall_difficulty,
+            skin,
         );
         return;
     }
@@ -261,10 +265,12 @@ fn draw_hit_object(
             is_big_roll,
             super::constants::ROLL_COLOR,
             false,
+            true,
+            skin,
         );
         return;
     }
-    draw_circle_object(image, hit_object, mapper, layout, cache);
+    draw_circle_object(image, hit_object, mapper, layout, cache, skin);
 }
 
 /// 转盘沿用原来的青绿色长条，起点圆内标注总击打数，圆下保留时长。
@@ -275,6 +281,7 @@ fn draw_swell_object(
     layout: &TaikoPngLayout,
     cache: &mut RenderCache,
     overall_difficulty: f64,
+    skin: Option<&Skin>,
 ) {
     let sizing = taiko_constants::png::sizing();
     let (row_index, local_position) =
@@ -282,7 +289,13 @@ fn draw_swell_object(
     let center_x = pyround(png_row_chart_left(layout, row_index) as f64 + local_position);
     let center_y = png_row_center_y(row_index);
     let diameter = layout.big_note_diameter;
-    // 恢复原来的实色长条、圆头与圆尾，只在起点叠加数字和时长。
+    let swell_head = skin.and_then(|s| {
+        s.taiko
+            .spinner_circle
+            .as_ref()
+            .or(s.taiko.spinner_warning.as_ref())
+    });
+    // 保留 PNG 转盘长条与尾部, 仅头部在有 spinner 贴图时替换, 不误用普通滚筒贴图.
     draw_span_object(
         image,
         hit_object,
@@ -292,7 +305,18 @@ fn draw_swell_object(
         true,
         taiko_constants::png::style::SWELL_COLOR,
         false,
+        swell_head.is_none(),
+        None,
     );
+    if let Some(sprite) = swell_head {
+        super::skin::draw_swell(
+            image,
+            sprite,
+            [center_x as f32, center_y as f32],
+            diameter,
+            1.0,
+        );
+    }
 
     let duration_ms = (hit_object.end_time - hit_object.start_time).max(0);
     let label = required_swell_hits(duration_ms, overall_difficulty).to_string();
@@ -341,6 +365,7 @@ fn draw_circle_object(
     mapper: &ScrollPositionMapper,
     layout: &TaikoPngLayout,
     cache: &mut RenderCache,
+    skin: Option<&Skin>,
 ) {
     let absolute_position = mapper.position_at(hit_object.start_time as f64);
     let (row_index, local_position) = layout.locate(absolute_position);
@@ -358,6 +383,20 @@ fn draw_circle_object(
     } else {
         super::constants::CENTRE_NOTE_COLOR
     };
+
+    if let Some(skin) = skin {
+        if super::skin::draw_note_sprite(
+            image,
+            skin,
+            is_strong,
+            color,
+            [center_x as f32, center_y as f32],
+            diameter as f32,
+            1.0,
+        ) {
+            return;
+        }
+    }
 
     draw_note_disc(
         image,
@@ -387,6 +426,8 @@ fn draw_span_object(
     is_swell: bool,
     span_color: [u8; 3],
     draw_swell_marker: bool,
+    draw_head: bool,
+    skin: Option<&Skin>,
 ) {
     let absolute_start = mapper.position_at(hit_object.start_time as f64);
     let absolute_end = mapper
@@ -405,6 +446,8 @@ fn draw_span_object(
         super::constants::SPAN_BODY_HEIGHT_RATIO
     };
     let body_height = pyround(head_diameter as f64 * body_ratio);
+    let skin_scale = head_diameter as f32 / 128.0;
+    let tint = [span_color[0], span_color[1], span_color[2], 255];
 
     // 逐行绘制长条主体：每行的可见区间为 [行起点, 下一行起点)
     for row_index in row_start..=row_end {
@@ -420,42 +463,76 @@ fn draw_span_object(
             pyround(png_row_chart_left(layout, row_index) as f64 + (segment_start - row_origin));
         let end_x =
             pyround(png_row_chart_left(layout, row_index) as f64 + (segment_end - row_origin));
-        draw_roll_body(
-            image,
-            span_color,
-            start_x,
-            end_x,
-            png_row_center_y(row_index),
-            body_height,
-        );
+        let center_y = png_row_center_y(row_index);
+        if end_x > start_x {
+            if let Some(roll_middle) = skin.and_then(|s| s.taiko.roll_middle.as_ref()) {
+                let h = roll_middle.logical_size()[1] * skin_scale;
+                let mut spec = centered(
+                    [(start_x + end_x) as f32 * 0.5, center_y as f32],
+                    [(end_x - start_x) as f32, h],
+                );
+                spec.color = tint;
+                draw_cpu(image, roll_middle, spec, None);
+            } else {
+                draw_roll_body(image, span_color, start_x, end_x, center_y, body_height);
+            }
+        }
     }
 
     let head_center_x = pyround(png_row_chart_left(layout, row_start) as f64 + head_local);
+    let head_center_y = png_row_center_y(row_start);
     let tail_join_x = pyround(png_row_chart_left(layout, row_end) as f64 + tail_local);
-    draw_note_disc(
-        image,
-        cache,
-        span_color,
-        head_diameter,
-        head_center_x,
-        png_row_center_y(row_start),
-        crate::render::geometry::scale_stroke_px(
-            1.0,
-            crate::render::geometry::output_scale(
-                crate::render::geometry::GameMode::Taiko,
-                crate::render::geometry::OutputFormat::Png,
-            ),
-        ),
-        draw_swell_marker,
-    );
-    draw_span_tail(
-        image,
-        span_color,
-        tail_join_x,
-        png_row_center_y(row_end),
-        body_height,
-        cache,
-    );
+    let tail_center_y = png_row_center_y(row_end);
+    if let Some(roll_end) = skin.and_then(|s| s.taiko.roll_end.as_ref()) {
+        let [w, h] = roll_end.logical_size();
+        let mut spec = centered(
+            [tail_join_x as f32, tail_center_y as f32],
+            [w * skin_scale, h * skin_scale],
+        );
+        spec.origin = [0.0, 0.5];
+        spec.color = tint;
+        draw_cpu(image, roll_end, spec, None);
+    } else {
+        draw_span_tail(
+            image,
+            span_color,
+            tail_join_x,
+            tail_center_y,
+            body_height,
+            cache,
+        );
+    }
+    if draw_head {
+        let drew_head = skin.is_some_and(|s| {
+            super::skin::draw_note_sprite(
+                image,
+                s,
+                is_swell,
+                span_color,
+                [head_center_x as f32, head_center_y as f32],
+                head_diameter as f32,
+                1.0,
+            )
+        });
+        if !drew_head {
+            draw_note_disc(
+                image,
+                cache,
+                span_color,
+                head_diameter,
+                head_center_x,
+                head_center_y,
+                crate::render::geometry::scale_stroke_px(
+                    1.0,
+                    crate::render::geometry::output_scale(
+                        crate::render::geometry::GameMode::Taiko,
+                        crate::render::geometry::OutputFormat::Png,
+                    ),
+                ),
+                draw_swell_marker,
+            );
+        }
+    }
 }
 
 fn draw_roll_body(
@@ -501,10 +578,30 @@ pub fn render_taiko_png_scene(
     sv_changes: &[SvChange],
     time_axis: TimeAxis,
 ) -> Img {
+    render_taiko_png_scene_with_skin(
+        layout,
+        hit_objects,
+        mapper,
+        timing_lines,
+        sv_changes,
+        time_axis,
+        None,
+    )
+}
+
+pub fn render_taiko_png_scene_with_skin(
+    layout: &TaikoPngLayout,
+    hit_objects: &[TaikoHitObject],
+    mapper: &ScrollPositionMapper,
+    timing_lines: &[TimingLine],
+    sv_changes: &[SvChange],
+    time_axis: TimeAxis,
+    skin: Option<&Skin>,
+) -> Img {
     let mut image = render_background(layout, mapper, timing_lines, sv_changes, time_axis);
     let mut cache = RenderCache::default();
     for hit_object in hit_objects.iter().rev() {
-        draw_hit_object(&mut image, hit_object, mapper, layout, &mut cache);
+        draw_hit_object(&mut image, hit_object, mapper, layout, &mut cache, skin);
     }
     image
 }

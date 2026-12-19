@@ -18,7 +18,9 @@ use osu_beatmap_preview_core::support::error::{PreviewError, Result};
 use osu_beatmap_preview_core::support::timeout::RequestDeadline;
 use std::path::Path;
 
-use super::animation::{build_video_animation_layout, render_animation_frame, CatchFlashlight};
+use super::animation::{
+    build_video_animation_layout, render_animation_frame_with_skin, CatchFlashlight,
+};
 use super::objects::{build_catch_render_objects, effective_difficulty};
 use osu_beatmap_preview_core::render::cpu::modes::catch::caught::CatcherDisplay;
 
@@ -35,6 +37,7 @@ pub(crate) fn render_catch_video(
     time_axis: TimeAxis,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let hit_objects = match beatmap.hit_objects.as_catch() {
@@ -97,13 +100,14 @@ pub(crate) fn render_catch_video(
 
     let render = move |frame_index: usize| -> Result<(Img, i64)> {
         let snapshot_time = frame_time_ms(start, frame_index, speed, fps);
-        let mut frame = render_animation_frame(
+        let mut frame = render_animation_frame_with_skin(
             &render_objects,
             &start_times,
             snapshot_time,
             &layout,
             frame_background.as_ref(),
             catcher.as_ref(),
+            skin.as_ref(),
         );
         if let Some(flashlight) = &flashlight {
             flashlight.at(snapshot_time, &layout).apply(

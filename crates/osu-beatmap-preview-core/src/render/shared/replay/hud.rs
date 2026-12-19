@@ -2,6 +2,8 @@
 //!
 //! 血条用代码近似 LegacyHealthDisplay 的窄条样式并贴合左上角；
 //! 判定条是带命中窗口配色的细横轴，叠加逐次判定刻度与平均偏移标记。
+mod skin;
+
 use super::overlay::OverlayCanvas;
 use crate::gameplay::events::HitResult;
 use crate::gameplay::state::ReplayStatus;
@@ -252,6 +254,9 @@ fn legacy_health_tint(health: f64) -> [u8; 3] {
 
 /// 薄条保留左上角直边，底槽和填充右侧按同一半圆收口；圆形标记贴住移动端。
 fn draw_health(image: &mut impl OverlayCanvas, frame: HealthFrame, scale: f64) {
+    if skin::draw_health(image, frame.value, frame.pulse, scale) {
+        return;
+    }
     let health = frame.value.clamp(0.0, 1.0);
     let width = (HEALTH_WIDTH * scale).round().max(1.0);
     let height = (HEALTH_HEIGHT * scale).round().max(1.0) as i64;
@@ -459,8 +464,13 @@ fn draw_score(
     scale: f64,
 ) {
     let score = format!("{:07}", state.score);
+    let margin_right = px(12.0);
+    let top = px(4.0);
+    if skin::draw_score(image, &score, [width - margin_right, top], scale).is_some() {
+        return;
+    }
     let score = hud_text(visuals, &score, 36.0, [255; 4], scale);
-    image.shared_sprite(&score, width - score.w as i64 - px(12.0), px(4.0));
+    image.shared_sprite(&score, width - score.w as i64 - margin_right, top);
 }
 
 fn draw_summary(
@@ -471,10 +481,29 @@ fn draw_summary(
     px: impl Fn(f64) -> i64,
     scale: f64,
 ) {
+    let margin_right = px(12.0);
+    let top = px(30.0);
     let accuracy = state.accuracy.map_or_else(
         || "--.--%".to_owned(),
         |value| format!("{:.2}%", value * 100.0),
     );
+    if let Some(acc_width) = skin::draw_score(
+        image,
+        &accuracy,
+        [width - margin_right, top],
+        scale * 21.0 / 36.0,
+    ) {
+        let rank = hud_text(
+            visuals,
+            display_rank(state.rank.as_deref(), state.status),
+            21.0,
+            [255; 4],
+            scale,
+        );
+        let rank_x = width - margin_right - acc_width.round() as i64 - px(10.0) - rank.w as i64;
+        image.shared_sprite(&rank, rank_x, top);
+        return;
+    }
     let summary = hud_text(
         visuals,
         &format!(
@@ -486,7 +515,7 @@ fn draw_summary(
         [255; 4],
         scale,
     );
-    image.shared_sprite(&summary, width - summary.w as i64 - px(12.0), px(30.0));
+    image.shared_sprite(&summary, width - summary.w as i64 - margin_right, top);
 }
 
 fn draw_combo(
@@ -498,13 +527,30 @@ fn draw_combo(
     scale: f64,
 ) {
     if let Some([x, y]) = visuals.combo_center {
-        if combo_value > 0 {
-            let combo = hud_text(visuals, &combo_value.to_string(), 38.0, [255; 4], scale);
-            image.shared_sprite(&combo, x - combo.w as i64 / 2, y - combo.h as i64 / 2);
+        if combo_value == 0 {
+            return;
         }
+        let text = combo_value.to_string();
+        if skin::draw_combo(image, &text, [x, y], true, scale) {
+            return;
+        }
+        let combo = hud_text(visuals, &text, 38.0, [255; 4], scale);
+        image.shared_sprite(&combo, x - combo.w as i64 / 2, y - combo.h as i64 / 2);
     } else {
-        let combo = hud_text(visuals, &format!("{}x", combo_value), 36.0, [255; 4], scale);
-        image.shared_sprite(&combo, px(12.0), height - combo.h as i64 - px(8.0));
+        let text = format!("{combo_value}x");
+        let margin_left = px(12.0);
+        let margin_bottom = px(8.0);
+        if skin::draw_combo(
+            image,
+            &text,
+            [margin_left, height - margin_bottom],
+            false,
+            scale,
+        ) {
+            return;
+        }
+        let combo = hud_text(visuals, &text, 36.0, [255; 4], scale);
+        image.shared_sprite(&combo, margin_left, height - combo.h as i64 - margin_bottom);
     }
 }
 

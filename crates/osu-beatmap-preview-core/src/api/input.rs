@@ -15,6 +15,7 @@ pub struct ResourceBundle {
     pub background: Option<ImageData>,
     /// 故事板（解析结果 + 贴图）；是否绘制由 [`RealtimeOptions::storyboard_enabled`] 控制。
     pub storyboard: Option<StoryboardBundle>,
+    pub skin: Option<Arc<crate::skin::Skin>>,
 }
 
 impl ResourceBundle {

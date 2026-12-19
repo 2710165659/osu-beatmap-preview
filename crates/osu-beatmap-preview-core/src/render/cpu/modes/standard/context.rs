@@ -50,6 +50,21 @@ impl FrameLayout {
 pub struct ComboInfo {
     pub color: [u8; 3],
     pub number: u32,
+    skin_color_index: Option<usize>,
+}
+
+impl ComboInfo {
+    /// 谱面自带 `[Colours]` 时保留 `self.color`, 否则优先按皮肤连击色取色.
+    pub fn color_for_skin(self, skin: Option<&crate::skin::Skin>) -> [u8; 3] {
+        if let (Some(index), Some(skin)) = (self.skin_color_index, skin) {
+            let colours = &skin.config.colours.combo_colours;
+            if !colours.is_empty() {
+                let rgba = colours[index % colours.len()];
+                return [rgba[0], rgba[1], rgba[2]];
+            }
+        }
+        self.color
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -183,7 +198,16 @@ pub struct RenderContext {
     pub flashlight: Option<super::visibility::StandardFlashlightCache>,
     /// 自动光标轨迹与精灵在最终布局确定后按需初始化，并跨导出线程共享。
     pub autoplay: Option<super::autoplay::AutoplayCache>,
+    /// 外部加载的 osu! 皮肤, 为 None 时保持默认程序化渲染.
+    pub custom_skin: Option<Arc<crate::skin::Skin>>,
     pub show_cursor: bool,
+}
+
+impl RenderContext {
+    pub fn with_skin(mut self, skin: Option<Arc<crate::skin::Skin>>) -> Self {
+        self.custom_skin = skin;
+        self
+    }
 }
 
 pub struct RowTiming {
@@ -364,6 +388,7 @@ pub fn build_combo_info(
         combo_info.push(ComboInfo {
             color: combo_colors[color_index % combo_colors.len()],
             number,
+            skin_color_index: (!colors_from_beatmap).then_some(combo_index),
         });
         previous_was_spinner = is_spinner;
     }
@@ -505,6 +530,7 @@ fn build_context(
         spun_out: mods.is_some_and(|mods| mods.spun_out),
         autoplay: (style.show_cursor || mods.is_some_and(|mods| mods.flashlight))
             .then(super::autoplay::AutoplayCache::new),
+        custom_skin: None,
         show_cursor: style.show_cursor,
     }
 }

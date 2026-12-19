@@ -47,6 +47,9 @@ impl ArtifactName {
         if let Some(fps) = plan.fps {
             parts.push(format!("fps{fps}"));
         }
+        if let Some(skin_tag) = &plan.skin_tag {
+            parts.push(skin_tag.clone());
+        }
         let scale = plan
             .requested_scale
             .map(format_scale_suffix)

@@ -104,7 +104,16 @@ mod tests {
                 2 => catch::render_catch_gif,
                 _ => mania::render_mania_gif,
             };
-            render(&beatmap, Some(&mods), options, &path, Some(10), &deadline).unwrap();
+            render(
+                &beatmap,
+                Some(&mods),
+                options,
+                &path,
+                Some(10),
+                &deadline,
+                None,
+            )
+            .unwrap();
 
             let mut decode = gif::DecodeOptions::new();
             decode.set_color_output(gif::ColorOutput::RGBA);

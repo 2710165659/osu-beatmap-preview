@@ -38,6 +38,7 @@ pub(crate) fn render_standard_video(
     time_axis: TimeAxis,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let hit_objects = standard_objects(beatmap)?;
@@ -56,7 +57,8 @@ pub(crate) fn render_standard_video(
         mods,
         time_axis,
         crate::export::geometry::OutputFormat::Mp4,
-    );
+    )
+    .with_skin(skin);
     let total_ms = end - start;
     let fps = fps.unwrap_or_else(|| crate::config::current().render.standard.mp4.style.FPS as u32);
     let frame_count = ((total_ms as f64 * fps as f64 / (1000.0 * speed)).round() as usize).max(1);

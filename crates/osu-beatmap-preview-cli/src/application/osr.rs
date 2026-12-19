@@ -129,6 +129,7 @@ fn execute_inner(
     request.source.bid = format!("{}-osr-{}", rec.bid, source.identity);
     let directory = crate::config::output_directory(request.output.output_dir.as_deref())
         .map_err(PreviewError::new)?;
+    let skin_options = request.skin.clone();
     let mut plan = RenderPlan::build(request, i32::from(source.document.header.ruleset_id), false)?;
     // Mod 只能来自回放；内部计划仍复用普通导出的速度与音频参数。
     plan.mods = Some(prepared.mods().settings.clone());
@@ -136,10 +137,13 @@ fn execute_inner(
     rec.selected_times_ms = plan.selected_times.clone();
     deadline.check()?;
     let path = directory.join(ArtifactName::from_plan(&plan).as_str());
+    let skin_source = super::skin::skin_cache_source_path(&skin_options);
     let mut sources = vec![source.osr_path.as_path(), source.osu_path.as_path()];
     sources.extend(source.osz_path.as_deref());
+    sources.extend(skin_source.as_deref());
+    let no_output_cache = plan.no_cache || super::skin::disables_output_cache(&skin_options);
     let cached =
-        cache::output_cache_hit_for_sources(&path, &sources, &format, plan.no_cache).is_some();
+        cache::output_cache_hit_for_sources(&path, &sources, &format, no_output_cache).is_some();
     deadline.check()?;
     if cached {
         rec.status = "cache-hit".into();
@@ -169,6 +173,12 @@ fn execute_inner(
                 path.display()
             ),
         );
+        let skin = super::skin::load_skin_for_request(
+            &skin_options,
+            source.osz_path.as_deref(),
+            super::skin::mode_from_id(mode),
+            super::skin::mania_keys(&source.beatmap, mode),
+        )?;
         // 失败也记录已经花费的渲染时间；错误事件和汇总统一交由外层写入。
         let rendered = (|| {
             if plan.format != OutputFormat::Mp4 {
@@ -188,11 +198,17 @@ fn execute_inner(
                                 &plan,
                                 &path,
                                 &deadline,
+                                skin.clone(),
                             )
                         }
                         PreparedReplay::Catch(prepared) if plan.format == OutputFormat::Png => {
                             crate::export::catch::osr::render_png(
-                                prepared, &gameplay, &plan, &path, &deadline,
+                                prepared,
+                                &gameplay,
+                                &plan,
+                                &path,
+                                &deadline,
+                                skin.as_deref(),
                             )
                         }
                         PreparedReplay::Catch(prepared) => crate::export::catch::osr::render_gif(
@@ -201,10 +217,16 @@ fn execute_inner(
                             &plan,
                             &path,
                             &deadline,
+                            skin.clone(),
                         ),
                         PreparedReplay::Mania(prepared) if plan.format == OutputFormat::Png => {
                             crate::export::mania::osr::render_png(
-                                prepared, &gameplay, &plan, &path, &deadline,
+                                prepared,
+                                &gameplay,
+                                &plan,
+                                &path,
+                                &deadline,
+                                skin.as_deref(),
                             )
                         }
                         PreparedReplay::Mania(prepared) => crate::export::mania::osr::render_gif(
@@ -213,10 +235,16 @@ fn execute_inner(
                             &plan,
                             &path,
                             &deadline,
+                            skin.clone(),
                         ),
                         PreparedReplay::Taiko(prepared) if plan.format == OutputFormat::Png => {
                             crate::export::taiko::osr::render_png(
-                                prepared, &gameplay, &plan, &path, &deadline,
+                                prepared,
+                                &gameplay,
+                                &plan,
+                                &path,
+                                &deadline,
+                                skin.as_deref(),
                             )
                         }
                         PreparedReplay::Taiko(prepared) => crate::export::taiko::osr::render_gif(
@@ -225,6 +253,7 @@ fn execute_inner(
                             &plan,
                             &path,
                             &deadline,
+                            skin.clone(),
                         ),
                     },
                 )?;
@@ -266,6 +295,7 @@ fn execute_inner(
                             storyboard,
                             audio,
                             &deadline,
+                            skin.clone(),
                         ),
                         PreparedReplay::Catch(prepared) => crate::export::catch::osr::render(
                             Arc::clone(prepared),
@@ -276,6 +306,7 @@ fn execute_inner(
                             storyboard,
                             audio,
                             &deadline,
+                            skin.clone(),
                         ),
                         PreparedReplay::Mania(prepared) => crate::export::mania::osr::render(
                             Arc::clone(prepared),
@@ -286,6 +317,7 @@ fn execute_inner(
                             storyboard,
                             audio,
                             &deadline,
+                            skin.clone(),
                         ),
                         PreparedReplay::Taiko(prepared) => crate::export::taiko::osr::render(
                             Arc::clone(prepared),
@@ -296,6 +328,7 @@ fn execute_inner(
                             storyboard,
                             audio,
                             &deadline,
+                            skin.clone(),
                         ),
                     },
                 )?;

@@ -76,13 +76,15 @@ pub(super) fn render(
     follow: &PreparedFollowPoints,
     replay: &ReplayScene,
     time: i64,
+    skin: Option<&Arc<crate::skin::Skin>>,
 ) -> FrameScene {
     let gameplay = &replay.gameplay;
     let mut scene = FrameSceneBuilder::new(
         context.frame_layout.frame_width as u32,
         context.frame_layout.frame_height as u32,
         time,
-    );
+    )
+    .with_skin(skin);
     replay
         .plan
         .frame(context, &replay.prepared, gameplay, time, &replay.breaks)
@@ -125,14 +127,16 @@ impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTa
         draw_follow_points(self.scene, self.context, self.follow, self.time);
     }
     fn circle(&mut self, id: usize, position: (f64, f64), opacity: f64) {
+        let color = self.context.combo_info[id].color_for_skin(self.scene.skin().map(Arc::as_ref));
         draw_circle_piece(
             self.scene,
             self.context,
             self.digits,
             to_frame_point(position.0, position.1, &self.context.frame_layout),
-            self.context.combo_info[id].color,
+            color,
             opacity,
             self.context.combo_info[id].number,
+            skin::CircleKind::HitCircle,
         );
     }
     fn slider(&mut self, id: usize, head_opacity: Option<f64>, tracking: bool) {
@@ -148,7 +152,7 @@ impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTa
         );
     }
     fn spinner(&mut self, id: usize, rotation: Option<(f64, f64, f64)>) {
-        crate::render::cpu::modes::standard::spinner::draw_gpu_state(
+        draw_spinner_state(
             self.scene,
             self.context,
             &self.context.hit_objects[id],
@@ -181,7 +185,9 @@ mod tests {
                     true,
                 ),
             ] {
-                let raw = format!("osu file format v14\n[General]\nMode:0\n[Difficulty]\nCircleSize:5\nOverallDifficulty:5\nSliderMultiplier:1.4\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n{object}\n");
+                let raw = format!(
+                    "osu file format v14\n[General]\nMode:0\n[Difficulty]\nCircleSize:5\nOverallDifficulty:5\nSliderMultiplier:1.4\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n{object}\n"
+                );
                 let beatmap = crate::parse_beatmap_bytes(raw.as_bytes()).unwrap();
                 let mut document = crate::replay::parse_osr(include_bytes!(concat!(
                     env!("CARGO_MANIFEST_DIR"),

@@ -15,6 +15,7 @@ pub mod processing;
 pub mod render;
 #[cfg(feature = "replay")]
 pub mod replay;
+pub mod skin;
 pub mod storyboard;
 pub mod support;
 

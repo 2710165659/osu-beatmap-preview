@@ -90,8 +90,8 @@ fn resolve_resources(
             Ok::<_, PreviewError>((PathBuf::from(path), bytes))
         })
         .transpose()?;
-    // 默认格式为 PNG/GIF，只消费谱面与回放；即使传入 OSZ，也不读取包或检查歌曲。
-    if request.output.format.as_deref() != Some("mp4") {
+    // 默认格式为 PNG/GIF, 只消费谱面与回放; 未开启谱面皮肤覆盖时不读取包或检查歌曲.
+    if request.output.format.as_deref() != Some("mp4") && !request.skin.beatmap_override {
         let (path, bytes) = match external {
             Some(local) => local,
             None => {

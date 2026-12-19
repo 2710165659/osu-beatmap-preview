@@ -3,35 +3,45 @@
 import { reactive, watch } from 'vue';
 import ReplayInput from './ReplayInput.vue';
 import {
-  CONVERT_MODES, clearLocalFile, loadPreview, progressDetail, progressLabel,
-  progressPercent, selectLocalFile, setPreviewType, state, replayRequested,
+  CONVERT_MODES, clearLocalFile, clearSkinFile, loadPreview, progressDetail, progressLabel,
+  progressPercent, selectLocalFile, selectSkinFile, setPreviewType, state, replayRequested,
   checkRenderer, GPU_CHECK_URL,
 } from '../preview.js';
 
-const errors = reactive({ osu: '', osz: '' });
+const errors = reactive({ osu: '', osz: '', osk: '' });
 const fileInputs = {};
-const fileKinds = ['osu', 'osz'];
-// 深链导航会清理本地资源，同步清空原生输入框，避免文件名与实际字节不一致。
+const fileKinds = ['osu', 'osz', 'osk'];
+const fileNameFields = { osu: 'localOsuName', osz: 'localOszName', osk: 'skinName' };
+const fileName = (kind) => state[fileNameFields[kind]];
+// 输入被外部清空时同步清空原生输入框, 避免文件名与实际字节不一致.
 for (const kind of fileKinds) {
-  watch(() => state[kind === 'osu' ? 'localOsuName' : 'localOszName'], (name) => {
-    if (!name && fileInputs[kind]) fileInputs[kind].value = '';
+  watch(() => state[fileNameFields[kind]], (name) => {
+    if ((!name || kind === 'osk') && fileInputs[kind]) fileInputs[kind].value = '';
   });
+}
+
+function clearKind(kind) {
+  if (kind === 'osk') clearSkinFile();
+  else clearLocalFile(kind);
 }
 
 async function onFileChange(kind, event) {
   errors[kind] = '';
   const file = event.target.files?.[0];
-  if (!file) { clearLocalFile(kind); return; }
-  try { await selectLocalFile(kind, file); }
+  if (!file) { clearKind(kind); return; }
+  try {
+    if (kind === 'osk') await selectSkinFile(file);
+    else await selectLocalFile(kind, file);
+  }
   catch (error) {
-    clearLocalFile(kind);
+    if (kind !== 'osk') clearKind(kind);
     errors[kind] = String(error?.message ?? error);
     event.target.value = '';
   }
 }
 
 function removeFile(kind) {
-  clearLocalFile(kind);
+  clearKind(kind);
   errors[kind] = '';
   if (fileInputs[kind]) fileInputs[kind].value = '';
 }
@@ -96,16 +106,16 @@ function removeFile(kind) {
         </div>
 
         <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-          <div v-for="kind in fileKinds" :key="kind" class="grid min-w-0 content-start gap-2">
+          <div v-for="kind in fileKinds" :key="kind" class="grid min-w-0 content-start gap-2" :class="{ 'sm:col-span-2': kind === 'osk' }">
             <label class="grid min-w-0 gap-2 text-[13px] font-bold text-neutral-300">
-              {{ kind === 'osu' ? '谱面文件 .osu（可选）' : '媒体包 .osz（可选）' }}
+              {{ kind === 'osu' ? '谱面文件 .osu (可选)' : kind === 'osz' ? '媒体包 .osz (可选)' : '皮肤文件 .osk (可选)' }}
               <input :ref="(element) => { fileInputs[kind] = element; }" type="file" :accept="`.${kind}`"
                 :disabled="state.loading"
                 class="block w-full min-w-0 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2.5 text-[13px] font-normal text-neutral-400 file:mr-2 file:h-7 file:rounded file:border-0 file:bg-neutral-800 file:px-2 file:text-[12px] file:font-bold file:text-white"
                 @change="onFileChange(kind, $event)">
             </label>
-            <p v-if="state[kind === 'osu' ? 'localOsuName' : 'localOszName']" class="m-0 flex min-w-0 items-start gap-2 text-xs text-neutral-400">
-              <span class="min-w-0 flex-1 break-all">{{ state[kind === 'osu' ? 'localOsuName' : 'localOszName'] }}</span>
+            <p v-if="fileName(kind)" class="m-0 flex min-w-0 items-start gap-2 text-xs text-neutral-400">
+              <span class="min-w-0 flex-1 break-all">{{ fileName(kind) }}</span>
               <button type="button" :disabled="state.loading" class="shrink-0 font-bold text-[#ff5f45] hover:underline" @click="removeFile(kind)">移除 .{{ kind }}</button>
             </p>
             <p v-if="errors[kind]" role="alert" class="m-0 text-xs text-red-300">{{ errors[kind] }}</p>
@@ -126,7 +136,7 @@ function removeFile(kind) {
 
         <button
           type="submit"
-          :disabled="state.gpuStatus !== 'ready' || state.loading || state.replaySelecting || state.localOsuSelecting || state.localOszSelecting"
+          :disabled="state.gpuStatus !== 'ready' || state.loading || state.replaySelecting || state.localOsuSelecting || state.localOszSelecting || state.skinSelecting"
           class="h-11 rounded-md bg-[#ff5f45] font-bold text-white transition hover:brightness-105 disabled:opacity-60"
         >
           {{ state.loading ? '加载中...' : '加载预览' }}

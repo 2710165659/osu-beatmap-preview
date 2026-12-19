@@ -5,13 +5,13 @@ pub(super) const LIFETIME: f64 = 220.0;
 pub(super) const MAX_HEIGHT: f64 = 44.16 * 0.85;
 
 #[derive(Debug)]
-struct Animation {
-    scale: f64,
-    alpha: f64,
-    rotation: f64,
+pub(crate) struct Animation {
+    pub(crate) scale: f64,
+    pub(crate) alpha: f64,
+    pub(crate) rotation: f64,
 }
 
-fn animation(result: HitResult, age: f64) -> Option<Animation> {
+pub(crate) fn animation(result: HitResult, age: f64) -> Option<Animation> {
     if !(0.0..LIFETIME).contains(&age) {
         return None;
     }

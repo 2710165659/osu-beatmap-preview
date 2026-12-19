@@ -4,10 +4,12 @@ use crate::render::cpu::modes::catch::constants as catch_constants;
 
 use crate::processing::timeline::TimeAxis;
 use crate::render::canvas::Img;
+use crate::render::skin::draw_cpu;
 use crate::render::text::{draw_text, text_size};
+use crate::skin::Skin;
 use std::collections::BTreeMap;
 
-use super::drawing::draw_catch_object;
+use super::drawing::{draw_catch_object, draw_catch_object_skin};
 use super::objects::{object_order, rhe, ObjType, RenderObject};
 
 #[cfg(feature = "replay")]
@@ -256,7 +258,12 @@ fn timing_label_position(
     (label_x, label_y, group_height)
 }
 
-fn draw_catch_object_png(image: &mut Img, catch_object: &RenderObject, layout: &CatchPngLayout) {
+fn draw_catch_object_png(
+    image: &mut Img,
+    catch_object: &RenderObject,
+    layout: &CatchPngLayout,
+    skin: Option<&Skin>,
+) {
     let (column_index, y) = locate_time(catch_object.start_time, layout);
     let center_x =
         playfield_left(column_index, layout) as f64 + catch_object.x * layout.playfield_scale;
@@ -266,6 +273,19 @@ fn draw_catch_object_png(image: &mut Img, catch_object: &RenderObject, layout: &
         layout.playfield_scale,
         catch_object.scale_factor,
     );
+
+    if let Some(skin) = skin {
+        if draw_catch_object_skin(
+            skin,
+            catch_object,
+            [center_x, center_y],
+            diameter,
+            255,
+            |sprite, spec| draw_cpu(image, sprite, spec, None),
+        ) {
+            return;
+        }
+    }
 
     draw_catch_object(image, catch_object, center_x, center_y, diameter);
 }
@@ -519,8 +539,18 @@ pub fn render_catch_png_scene(
     timing_lines: &[TimingLine],
     time_axis: TimeAxis,
 ) -> Img {
+    render_catch_png_scene_with_skin(layout, render_objects, timing_lines, time_axis, None)
+}
+
+pub fn render_catch_png_scene_with_skin(
+    layout: &CatchPngLayout,
+    render_objects: &[RenderObject],
+    timing_lines: &[TimingLine],
+    time_axis: TimeAxis,
+    skin: Option<&Skin>,
+) -> Img {
     let mut image = render_background(layout, render_objects, timing_lines, time_axis);
-    draw_objects(&mut image, render_objects, layout);
+    draw_objects(&mut image, render_objects, layout, skin);
     image
 }
 
@@ -585,11 +615,16 @@ fn visible_timing_labels(timing_lines: &[TimingLine]) -> impl Iterator<Item = Ti
     })
 }
 
-fn draw_objects(image: &mut Img, render_objects: &[RenderObject], layout: &CatchPngLayout) {
+fn draw_objects(
+    image: &mut Img,
+    render_objects: &[RenderObject],
+    layout: &CatchPngLayout,
+    skin: Option<&Skin>,
+) {
     let mut sorted_objects: Vec<&RenderObject> = render_objects.iter().collect();
     sorted_objects.sort_by_key(|o| (-o.start_time, object_order(o.object_type)));
     for catch_object in sorted_objects {
-        draw_catch_object_png(image, catch_object, layout);
+        draw_catch_object_png(image, catch_object, layout, skin);
     }
 
     draw_edge_combo_labels(image, render_objects, layout);

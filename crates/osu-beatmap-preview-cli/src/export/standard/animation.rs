@@ -24,6 +24,7 @@ pub(crate) fn render_standard_gif(
     output_path: &Path,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     deadline.check()?;
     let (times_ms, duration_seconds, time_axis) = options.into_parts();
@@ -36,6 +37,7 @@ pub(crate) fn render_standard_gif(
         output_path,
         fps,
         deadline,
+        skin,
     )
 }
 
@@ -49,6 +51,7 @@ fn render_standard_segment_gif(
     output_path: &Path,
     fps: Option<u32>,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     let standard_gif_sizing = standard_constants::gif::sizing();
     let hit_objects = standard_objects(beatmap)?;
@@ -59,7 +62,8 @@ fn render_standard_segment_gif(
         mods,
         time_axis,
         crate::export::geometry::OutputFormat::Gif,
-    );
+    )
+    .with_skin(skin);
     let speed_multiplier = mods.map(|m| m.speed_multiplier).unwrap_or(1.0);
     let segment_duration_ms = duration_seconds.map(|seconds| seconds * 1000.0).unwrap_or(
         crate::config::current()

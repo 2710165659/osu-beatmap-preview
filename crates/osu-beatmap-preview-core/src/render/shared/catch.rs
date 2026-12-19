@@ -34,7 +34,7 @@ pub struct ReplayRenderPlan {
     flashlight: Option<VisibilityTimeline>,
     hud: HudVisuals,
     feedback: FeedbackVisuals,
-    misses: Vec<(f64, f64, Arc<Img>)>,
+    misses: Vec<(f64, usize, Arc<Img>)>,
 }
 impl ReplayRenderPlan {
     pub fn new(
@@ -57,7 +57,8 @@ impl ReplayRenderPlan {
         } else {
             animation::build_video_animation_layout(prepared.cs, prepared.ar, format)
         }
-        .with_hidden_kiai(&prepared.beatmap, Some(&prepared.mods.settings));
+        .with_hidden_kiai(&prepared.beatmap, Some(&prepared.mods.settings))
+        .with_kiai(&prepared.beatmap);
         if let Some((width, height)) = dimensions {
             let dx = (i64::from(width) - layout.frame_width) / 2;
             let dy = (i64::from(height) - layout.frame_height) / 2;
@@ -108,7 +109,7 @@ impl ReplayRenderPlan {
                     );
                     Arc::new(sprite)
                 }));
-                (event.time, object.x, sprite)
+                (event.time, event.object_id, sprite)
             })
             .collect();
         Ok(Self {
@@ -126,16 +127,27 @@ impl ReplayRenderPlan {
         })
     }
     pub fn draw_frame(&self, image: &mut Img, time: i64) {
-        *image = animation::render_object_frame(
+        self.draw_frame_with_skin(image, time, None);
+    }
+    pub fn draw_frame_with_skin(
+        &self,
+        image: &mut Img,
+        time: i64,
+        skin: Option<&std::sync::Arc<crate::skin::Skin>>,
+    ) {
+        *image = animation::render_object_frame_with_skin(
             &self.objects,
             &self.times,
             time,
             &self.layout,
             Some(image),
             Some(&self.catcher),
+            skin.map(std::sync::Arc::as_ref),
         );
-        self.draw_misses(image, time);
-        self.catcher.draw_catcher_cpu(image, time, &self.layout);
+        let mut target = crate::render::shared::draw::SkinnedImg::new(image, skin, time);
+        self.draw_misses(&mut target, time);
+        self.catcher
+            .draw_catcher_cpu_with_skin(image, time, &self.layout, skin);
     }
     pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, time: i64) {
         crate::render::wgpu::modes::catch::draw_objects_scene(
@@ -152,6 +164,15 @@ impl ReplayRenderPlan {
     pub fn draw_overlay(&self, image: &mut Img, time: i64) {
         self.overlay_to(image, time);
     }
+    pub fn draw_overlay_with_skin(
+        &self,
+        image: &mut Img,
+        time: i64,
+        skin: Option<&std::sync::Arc<crate::skin::Skin>>,
+    ) {
+        let mut target = crate::render::shared::draw::SkinnedImg::new(image, skin, time);
+        self.overlay_to(&mut target, time);
+    }
     pub fn draw_scene_overlay(&self, scene: &mut FrameSceneBuilder, time: i64) {
         self.overlay_to(scene, time);
     }
@@ -162,14 +183,34 @@ impl ReplayRenderPlan {
             .misses
             .partition_point(|(at, _, _)| *at <= time as f64 - 250.0);
         let hi = self.misses.partition_point(|(at, _, _)| *at <= time as f64);
-        for (at, x, sprite) in &self.misses[lo..hi] {
+        let skin = target.skin().cloned();
+        for &(at, object_id, ref sprite) in &self.misses[lo..hi] {
+            let object = &self.prepared.objects[object_id];
             let age = time as f64 - at;
             let center = [
-                layout.playfield_left + x * layout.playfield_scale,
+                layout.playfield_left + object.x * layout.playfield_scale,
                 layout.playfield_top
                     + STABLE_CATCHER_Y * layout.playfield_scale
                     + age * layout.pixels_per_ms,
             ];
+            if let Some(skin) = skin.as_deref() {
+                let diameter = crate::render::cpu::modes::catch::drawing::object_diameter(
+                    layout.object_scale,
+                    layout.playfield_scale,
+                    object.scale_factor,
+                );
+                let alpha = ((1.0 - age / 250.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+                if crate::render::cpu::modes::catch::drawing::draw_catch_object_skin(
+                    skin,
+                    object,
+                    center,
+                    diameter,
+                    alpha,
+                    |skin_sprite, spec| target.skin_sprite(skin_sprite, spec),
+                ) {
+                    continue;
+                }
+            }
             target.sprite_opacity(
                 sprite,
                 (center[0] - f64::from(sprite.w) / 2.0).round() as i64,

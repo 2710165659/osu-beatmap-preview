@@ -30,11 +30,12 @@ pub(crate) fn render(
     storyboard: Option<MediaStoryboard>,
     audio: AudioSourceJob,
     deadline: &RequestDeadline,
+    skin: Option<std::sync::Arc<osu_beatmap_preview_core::skin::Skin>>,
 ) -> Result<()> {
     let first = prepared.objects[0].source.start_time;
     let axis = TimeAxis::new(first);
     let format = crate::export::geometry::OutputFormat::Mp4;
-    let context = build_replay_context(beatmap, prepared, axis, format);
+    let context = build_replay_context(beatmap, prepared, axis, format).with_skin(skin);
     let visuals = osr::ReplayVisuals::new(
         &context,
         gameplay,
