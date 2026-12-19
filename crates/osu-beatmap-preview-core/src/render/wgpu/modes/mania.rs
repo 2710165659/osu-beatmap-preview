@@ -144,6 +144,7 @@ pub fn prepare_realtime_with_skin(
         .iter()
         .map(|&color| darken(color, 0.5))
         .collect::<Vec<Rgba>>();
+    let barlines = scroll_map.barlines(beatmap, &hit_objects);
     let pos_start = hit_objects
         .iter()
         .map(|object| scroll_map.position_at(object.start_time as f64))
@@ -215,6 +216,7 @@ pub fn prepare_realtime_with_skin(
                 let t = absolute_time_ms as f64;
                 let pressed_mask = activity.pressed_mask(t);
                 skin::draw_stage_background(&mut scene, ext, &resolved);
+                skin::draw_barlines(&mut scene, &resolved, &barlines, snapshot_pos, ppu);
                 draw_sv_scene_skinned(&mut scene, &sv_sprites, snapshot_pos, &resolved, ppu);
                 if resolved.keys_under_notes {
                     skin::draw_keys(&mut scene, ext, &resolved, pressed_mask, &palette, false);
@@ -234,7 +236,11 @@ pub fn prepare_realtime_with_skin(
                     }
                     let obj = &hit_objects[index];
                     let lane = (obj.lane.max(0) as usize).min(sl.column_widths.len() - 1);
-                    let y_start = resolved.y_at(pos_start[index], snapshot_pos, ppu);
+                    if t >= obj.end_time as f64 {
+                        continue;
+                    }
+                    let y_start =
+                        resolved.y_at(pos_start[index].max(snapshot_pos), snapshot_pos, ppu);
                     let y_end = resolved.y_at(pos_end[index], snapshot_pos, ppu);
                     skin::draw_note_scene(
                         &mut scene,

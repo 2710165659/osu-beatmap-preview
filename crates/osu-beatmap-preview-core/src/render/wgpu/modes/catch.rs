@@ -181,18 +181,26 @@ pub(crate) fn draw_objects_scene(
     );
     let playfield_right = layout.playfield_left
         + crate::render::cpu::modes::catch::constants::PLAYFIELD_WIDTH * layout.playfield_scale;
+    let has_catcher_skin = catcher.is_some()
+        && scene.skin().is_some_and(|skin| {
+            skin.catch.catcher_idle.is_some()
+                || skin.catch.catcher_fail.is_some()
+                || skin.catch.catcher_kiai.is_some()
+        });
     let judgement_y = layout.playfield_top
         + crate::render::cpu::modes::catch::constants::STABLE_CATCHER_Y * layout.playfield_scale;
-    let line_height = crate::render::geometry::scale_stroke_px(2.0, layout.render_scale);
-    scene.rectangle(
-        SceneRect {
-            x: layout.playfield_left.round() as f32,
-            y: judgement_y.round() as f32,
-            width: (playfield_right.round() - layout.playfield_left.round()).max(0.0) as f32,
-            height: line_height as f32,
-        },
-        layout.judgement_line_color,
-    );
+    if !has_catcher_skin {
+        let line_height = crate::render::geometry::scale_stroke_px(2.0, layout.render_scale);
+        scene.rectangle(
+            SceneRect {
+                x: layout.playfield_left.round() as f32,
+                y: judgement_y.round() as f32,
+                width: (playfield_right.round() - layout.playfield_left.round()).max(0.0) as f32,
+                height: line_height as f32,
+            },
+            layout.judgement_line_color,
+        );
+    }
 
     if let Some(catcher) = catcher {
         catcher.draw_notes_scene(scene, absolute_time_ms, layout);

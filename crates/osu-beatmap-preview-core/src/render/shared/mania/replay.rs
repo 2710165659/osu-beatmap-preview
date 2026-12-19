@@ -19,8 +19,8 @@ use crate::{
         wgpu::modes::mania::{
             layout::{LaneActivity, ManiaResolvedSkin},
             skin::{
-                draw_judgement_scene, draw_keys, draw_lighting_effects, draw_note_scene,
-                draw_stage_background,
+                draw_barlines, draw_judgement_scene, draw_keys, draw_lighting_effects,
+                draw_note_scene, draw_stage_background,
             },
         },
     },
@@ -49,6 +49,7 @@ pub struct ReplayRenderPlan {
     hit_effects: Option<super::hit_effects::HitEffects>,
     resolved_skin: Option<ManiaResolvedSkin>,
     activity: Option<LaneActivity>,
+    barlines: Vec<f64>,
 }
 impl ReplayRenderPlan {
     pub fn new(
@@ -303,7 +304,11 @@ impl ReplayRenderPlan {
             activity.finish();
             activity
         });
+        let barlines = resolved_skin.as_ref().map_or_else(Vec::new, |_| {
+            scroll.barlines(&prepared.beatmap, &prepared.objects)
+        });
         Ok(Self {
+            barlines,
             layout,
             prepared,
             gameplay,
@@ -376,6 +381,8 @@ impl ReplayRenderPlan {
     ) {
         let l = &resolved.layout;
         draw_stage_background(scene, skin, resolved);
+        let pos = self.scroll.position_at(time as f64);
+        draw_barlines(scene, resolved, &self.barlines, pos, self.pixels_per_unit);
         let pressed_mask = self
             .gameplay
             .input_at(time as f64)
@@ -384,7 +391,6 @@ impl ReplayRenderPlan {
             draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
         }
 
-        let pos = self.scroll.position_at(time as f64);
         let (lo, hi) = visible_pos_window(pos, l, self.pixels_per_unit, self.max_hold);
         let hidden = (self.prepared.mods.fade_in || self.prepared.mods.settings.hidden)
             .then(|| mania_note_cover(&self.visibility, time, l, self.prepared.mods.fade_in));
@@ -503,7 +509,11 @@ impl ReplayRenderPlan {
                 );
             }
         }
-        hud::draw(
+        let holding = self.activity.as_ref().is_some_and(|activity| {
+            (0..activity.lane_count())
+                .any(|lane| activity.active_hold_elapsed(lane, time as f64).is_some())
+        });
+        hud::draw_with_combo_color(
             scene,
             HudLayout {
                 width: l.image_width,
@@ -518,6 +528,11 @@ impl ReplayRenderPlan {
                 .last_end
                 .max(self.gameplay.settlement_time)
                 .ceil() as i64,
+            if holding {
+                resolved.hold_color
+            } else {
+                [255; 4]
+            },
         );
     }
 

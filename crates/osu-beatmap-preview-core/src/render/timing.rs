@@ -1,6 +1,63 @@
-//! 各模式共用的节奏标签辅助函数。
+//! 各模式共用的节奏标签与小节线生成。
 
 use crate::domain::models::TimingPoint;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeasureLine {
+    pub time: f64,
+}
+
+/// 按 osu! 的 `BarLineGenerator` 生成每个红线区段的小节线。
+pub fn generate_measure_lines(
+    timing_points: &[TimingPoint],
+    first_hit_time: i64,
+    last_hit_time: i64,
+) -> Vec<MeasureLine> {
+    let redlines: Vec<&TimingPoint> = timing_points
+        .iter()
+        .filter(|point| point.uninherited)
+        .collect();
+    if redlines.is_empty() {
+        return Vec::new();
+    }
+
+    let generation_start = first_hit_time.min(0) as f64;
+    let last_hit_time = last_hit_time as f64 + 1.0;
+    let mut lines = Vec::new();
+
+    for (index, point) in redlines.iter().enumerate() {
+        let meter = point.meter.max(1) as f64;
+        let bar_length = point.beat_length * meter;
+        if !bar_length.is_finite() || bar_length <= 0.0 {
+            continue;
+        }
+
+        let end_time = redlines
+            .get(index + 1)
+            .map(|next| next.time)
+            .unwrap_or(last_hit_time + bar_length);
+        let mut time = if point.time > generation_start {
+            point.time
+        } else {
+            point.time + ((generation_start - point.time) / bar_length).ceil() * bar_length
+        };
+        if point.omit_first_bar_line {
+            time += bar_length;
+        }
+
+        // 损坏谱面的极端拍长不能让预览生成无限数量的物件。
+        while time < end_time && lines.len() < 100_000 {
+            let rounded = time.round();
+            if (time - rounded).abs() <= 1e-7 {
+                time = rounded;
+            }
+            lines.push(MeasureLine { time });
+            time += bar_length;
+        }
+    }
+
+    lines
+}
 
 /// 返回指定时间生效的非继承 BPM；首条红线之前的静音段沿用首条红线 BPM。
 pub fn bpm_at(timing_points: &[TimingPoint], time: i64) -> Option<f64> {

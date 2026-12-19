@@ -32,6 +32,10 @@ pub(crate) struct ManiaResolvedSkin {
     pub column_colors: Vec<Rgba>,
     pub light_colors: Vec<Rgba>,
     pub column_line_color: Rgba,
+    pub barline_color: Rgba,
+    pub barline_height: f32,
+    #[cfg(feature = "replay")]
+    pub hold_color: Rgba,
     pub judgement_line_color: Rgba,
     pub note_body_styles: Vec<ManiaNoteBodyStyle>,
     pub width_for_note_height_scale: Option<f32>,
@@ -82,7 +86,30 @@ impl ManiaResolvedSkin {
         };
 
         let mut layout = build_video_layout(&merged_config, output_format);
-        if reserve_hud {
+        let raw_hit_pos = ext
+            .and_then(|c| c.hit_position)
+            .filter(|v| v.is_finite())
+            .map(|v| (v as f64).clamp(0.0, 480.0));
+
+        if let Some((width, height)) = dimensions {
+            let dx = (i64::from(width) - layout.image_width) / 2;
+            layout.playfield_left += dx;
+            layout.content.x += dx;
+            layout.playfield_top = 0;
+            layout.content.y = 0;
+            if i64::from(height) != layout.playfield_height && layout.playfield_height > 0 {
+                let ratio = f64::from(height) / layout.playfield_height as f64;
+                layout.playfield_height = i64::from(height);
+                layout.content.height = i64::from(height);
+                layout.hit_position_y = (layout.hit_position_y as f64 * ratio).round() as i64;
+                layout.scroll_length = ((layout.scroll_length as f64 * ratio).round() as i64).max(1);
+            }
+            layout.image_width = width.into();
+            layout.image_height = height.into();
+        }
+
+        // 未配置皮肤 HitPosition 时才为 HUD 预留底部空间, 避免裁切皮肤按键底部或强行抬高判定线.
+        if reserve_hud && raw_hit_pos.is_none() {
             let line = layout
                 .hit_position_y
                 .min(layout.playfield_height - scale_px(44.0, layout.render_scale));
@@ -91,15 +118,12 @@ impl ManiaResolvedSkin {
             layout.hit_position_y = line;
             layout.playfield_height -= scale_px(24.0, layout.render_scale);
         }
-        if let Some((width, height)) = dimensions {
-            let dx = (i64::from(width) - layout.image_width) / 2;
-            let dy = (i64::from(height) - layout.image_height) / 2;
-            layout.playfield_left += dx;
-            layout.playfield_top += dy;
-            layout.content.x += dx;
-            layout.content.y += dy;
-            layout.image_width = width.into();
-            layout.image_height = height.into();
+
+        // skin.ini 的 HitPosition 为 480 坐标系下距顶部的距离, 基于最终 playfield_height 换算.
+        if let Some(raw_hit_pos) = raw_hit_pos {
+            let line = (raw_hit_pos / 480.0 * layout.playfield_height as f64).round() as i64;
+            layout.scroll_length = (layout.scroll_length - (layout.hit_position_y - line)).max(1);
+            layout.hit_position_y = line;
         }
 
         let unit_scale = (layout.playfield_height as f64 / 480.0) as f32;
@@ -108,6 +132,12 @@ impl ManiaResolvedSkin {
             let start_px = (start.clamp(0.0, 1280.0) as f64 * unit_scale as f64).round() as i64;
             let max_left = (layout.image_width - layout.lane_area_width).max(0);
             let lane_left = start_px.clamp(0, max_left);
+            layout.playfield_left = lane_left - layout.left_panel_width;
+            layout.content.x = layout.playfield_left - layout.sv_info_margin_left;
+        } else if let Some(right) = ext.and_then(|c| c.column_right).filter(|v| v.is_finite()) {
+            let right_px = (right.clamp(0.0, 1280.0) as f64 * unit_scale as f64).round() as i64;
+            let max_left = (layout.image_width - layout.lane_area_width).max(0);
+            let lane_left = (right_px - layout.lane_area_width).clamp(0, max_left);
             layout.playfield_left = lane_left - layout.left_panel_width;
             layout.content.x = layout.playfield_left - layout.sv_info_margin_left;
         }
@@ -196,6 +226,15 @@ impl ManiaResolvedSkin {
             column_colors,
             light_colors,
             column_line_color,
+            barline_color: ext.and_then(|c| c.colour_barline).unwrap_or([255; 4]),
+            barline_height: ext
+                .and_then(|c| c.barline_height)
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(1.2),
+            #[cfg(feature = "replay")]
+            hold_color: ext
+                .and_then(|c| c.colour_hold)
+                .unwrap_or([255, 191, 51, 255]),
             judgement_line_color,
             note_body_styles,
             width_for_note_height_scale: ext
@@ -373,6 +412,19 @@ pub(crate) fn merge_column_config(
         for (i, &gap) in spacing.iter().enumerate() {
             combined_gaps_768[i + 1] += gap;
         }
+    }
+
+    // 双舞台模式 (SplitStages) 在中间列之间加入 StageSeparation 间距.
+    let split_stages = ext
+        .and_then(|c| c.split_stages)
+        .unwrap_or(keys >= 10 && keys.is_multiple_of(2));
+    if split_stages && keys >= 2 && keys.is_multiple_of(2) {
+        let sep_480 = ext
+            .and_then(|c| c.stage_separation)
+            .filter(|v| v.is_finite())
+            .unwrap_or(40.0)
+            .clamp(5.0, MAX_COLUMN_GAP_480);
+        combined_gaps_768[keys / 2] += ((sep_480 as f64) * 1.6).round() as i64;
     }
 
     (column_widths_768, column_line_widths_768, combined_gaps_768)

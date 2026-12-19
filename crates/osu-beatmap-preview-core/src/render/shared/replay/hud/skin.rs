@@ -120,6 +120,7 @@ pub(super) fn draw_score(
         anchor.map(|v| v as f32),
         TextAlign::TopRight,
         scale as f32,
+        [255; 4],
     )
 }
 
@@ -129,6 +130,7 @@ pub(super) fn draw_combo(
     anchor: [i64; 2],
     center: bool,
     scale: f64,
+    color: [u8; 4],
 ) -> bool {
     let Some(skin) = target.skin().cloned() else {
         return false;
@@ -152,6 +154,7 @@ pub(super) fn draw_combo(
             anchor.map(|v| v as f32),
             align,
             scale as f32,
+            color,
         )
         .is_some()
         {
@@ -161,6 +164,7 @@ pub(super) fn draw_combo(
     false
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_digits(
     target: &mut impl OverlayCanvas,
     sprites: &DigitSprites,
@@ -169,6 +173,7 @@ fn draw_digits(
     anchor: [f32; 2],
     align: TextAlign,
     glyph_scale: f32,
+    color: [u8; 4],
 ) -> Option<f32> {
     if text.is_empty() || glyph_scale <= 0.0 {
         return None;
@@ -209,10 +214,9 @@ fn draw_digits(
             cursor_x -= overlap_px;
         }
         // 小数点与 `x` 通常矮于数字, 按底边对齐保持基线一致.
-        target.skin_sprite(
-            sprite,
-            centered([cursor_x + w * 0.5, top_y + max_h - h * 0.5], [w, h]),
-        );
+        let mut spec = centered([cursor_x + w * 0.5, top_y + max_h - h * 0.5], [w, h]);
+        spec.color = color;
+        target.skin_sprite(sprite, spec);
         cursor_x += w;
     }
 
