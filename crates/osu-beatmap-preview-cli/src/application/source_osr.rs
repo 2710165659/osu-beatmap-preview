@@ -54,7 +54,7 @@ pub(super) fn load(
     let (osu_path, osz_path, bytes) = resolve_resources(request, checksum, &downloads)?;
     let beatmap = parse_beatmap_bytes(&bytes)?;
     compatibility::validate_replay_beatmap(&beatmap, &document)?;
-    if let Some(path) = &osz_path {
+    if let (Some("mp4"), Some(path)) = (request.output.format.as_deref(), &osz_path) {
         validate_archive_audio(path, &beatmap)?;
     }
     deadline.check()?;
@@ -90,7 +90,7 @@ fn resolve_resources(
             Ok::<_, PreviewError>((PathBuf::from(path), bytes))
         })
         .transpose()?;
-    // 默认格式为 PNG/GIF, 只消费谱面与回放; 未开启谱面皮肤覆盖时不读取包或检查歌曲.
+    // PNG/GIF 仅在启用谱面皮肤覆盖时需要谱面包，默认格式也属于这两种。
     if request.output.format.as_deref() != Some("mp4") && !request.skin.beatmap_override {
         let (path, bytes) = match external {
             Some(local) => local,
@@ -139,7 +139,7 @@ fn checked_lookup(downloads: &impl Downloads, checksum: &str) -> Result<Lookup> 
     Ok(lookup)
 }
 
-/// 每次请求都检查包内歌曲，缓存命中不能掩盖缺失音频；实际解码仍由媒体层完成。
+/// MP4 请求在查询输出缓存前检查包内歌曲，实际解码由媒体层完成。
 fn validate_archive_audio(path: &Path, beatmap: &Beatmap) -> Result<()> {
     let audio = osu_beatmap_preview_core::processing::media::BeatmapMedia::from_beatmap(beatmap)
         .audio
