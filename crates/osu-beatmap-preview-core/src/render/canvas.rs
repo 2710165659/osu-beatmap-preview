@@ -457,6 +457,44 @@ impl Img {
         }
     }
 
+    /// 沿外径做垂直渐变，颜色每行只插值一次。
+    pub fn gradient_ring_aa(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        radius: f64,
+        inner: f64,
+        [top, bottom]: [Rgba; 2],
+    ) {
+        if radius <= 0.0 || inner >= radius {
+            return;
+        }
+        let left = (cx - radius - 1.0).floor().max(0.0) as i64;
+        let right = (cx + radius + 1.0).ceil().min(self.w as f64) as i64;
+        let start = (cy - radius - 1.0).floor().max(0.0) as i64;
+        let end = (cy + radius + 1.0).ceil().min(self.h as f64) as i64;
+        for y in start..end {
+            let dy = y as f64 + 0.5 - cy;
+            let t = (0.5 + dy / (2.0 * radius)).clamp(0.0, 1.0);
+            let row: Rgba = std::array::from_fn(|i| {
+                (top[i] as f64 + (bottom[i] as f64 - top[i] as f64) * t).round() as u8
+            });
+            for x in left..right {
+                let dx = x as f64 + 0.5 - cx;
+                let distance = (dx * dx + dy * dy).sqrt();
+                let mut coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
+                if inner > 0.0 {
+                    coverage *= (distance - inner + 0.5).clamp(0.0, 1.0);
+                }
+                if coverage > 0.0 {
+                    let mut color = row;
+                    color[3] = (row[3] as f64 * coverage).round() as u8;
+                    self.blend_px(x, y, color);
+                }
+            }
+        }
+    }
+
     /// 绘制带抗锯齿的圆环，混合到当前图像上。
     pub fn stroke_circle_aa(
         &mut self,

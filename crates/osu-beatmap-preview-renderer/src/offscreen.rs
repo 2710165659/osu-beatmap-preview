@@ -555,7 +555,7 @@ mod tests {
                 legacy: false,
                 inner_thickness: 9.6,
                 border: [255, 0, 0, 128],
-                body: [0, 0, 0, 0],
+                body: [0, 80, 160, 128],
             }]
             .into(),
             resources: Arc::new(BTreeMap::new()),
@@ -568,5 +568,59 @@ mod tests {
         assert!((126..=129).contains(&alpha(30, 20)));
         assert!((126..=129).contains(&alpha(50, 20)));
         assert_eq!(alpha(75, 5), 0);
+        assert_eq!(frame.as_bytes()[(20 * 96 + 50) * 4], 0, "边框不应透入轨道");
+    }
+
+    #[test]
+    #[ignore = "需要本机可用的 WGPU 适配器"]
+    fn legacy_slider_and_vertical_gradient_keep_their_own_alpha() {
+        let config = OffscreenConfig {
+            width: 256,
+            height: 128,
+            msaa_samples: 4,
+            target_fps: 30,
+            max_in_flight: 2,
+        };
+        let scene = FrameScene {
+            size: SceneSize {
+                width: 256,
+                height: 128,
+            },
+            absolute_time_ms: 0,
+            commands: vec![
+                DrawCommand::SliderMesh {
+                    vertices: Arc::from([[64.5, 64.5], [128.5, 64.5]]),
+                    thickness: 118.0,
+                    inner_thickness: 104.0,
+                    legacy: true,
+                    border: [150, 150, 150, 128],
+                    body: [10, 10, 10, 90],
+                },
+                DrawCommand::GradientRing {
+                    center: [220.5, 64.5],
+                    radius: 30.0,
+                    inner_radius: 0.0,
+                    colors: [[240, 150, 60, 255], [160, 100, 40, 255]],
+                },
+            ]
+            .into(),
+            resources: Arc::new(BTreeMap::new()),
+        };
+        let mut renderer = pollster::block_on(OffscreenRenderer::new(config)).unwrap();
+        let frame = pollster::block_on(renderer.render(&scene)).unwrap();
+        let check = |x: usize, y: usize, expected: [u8; 4]| {
+            let offset = (y * 256 + x) * 4;
+            let pixel = &frame.as_bytes()[offset..offset + 4];
+            assert!(
+                pixel.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 2),
+                "({x}, {y}): {pixel:?} != {expected:?}"
+            );
+        };
+        check(88, 64, [75, 75, 75, 90]);
+        check(88, 38, [42, 42, 42, 90]);
+        check(88, 8, [150, 150, 150, 128]);
+        check(88, 3, [0, 0, 0, 19]);
+        check(220, 49, [220, 138, 55, 255]);
+        check(220, 79, [180, 113, 45, 255]);
     }
 }

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 
 use osu_beatmap_preview_core::render::scene::ResourceId;
+use osu_beatmap_preview_core::render::shared::standard::appearance::SliderProfile;
 use osu_beatmap_preview_core::{DrawCommand, FrameScene, SceneRect};
 use osu_beatmap_preview_core::{Img, Rgba};
 use osu_beatmap_preview_core::{PreviewError, Result};
@@ -101,21 +102,15 @@ enum BatchKind {
     Glyph(ResourceKey),
     /// 外部纹理槽位（浏览器视频帧 GPU 直拷），内容由 `external_texture` 填充。
     ExternalSprite(u32),
-    LegacyDepth,
-    LegacyColor,
-    SliderBorderCoverage,
-    SliderBorderColor,
-    SliderBodyCoverage,
-    SliderBodyColor,
+    SliderDepth,
+    SliderColor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StencilMode {
     Keep,
-    LegacyDepth,
-    LegacyColor,
-    Coverage,
-    Color,
+    SliderDepth,
+    SliderColor,
 }
 
 /// 单条场景管线的差异配置：片元入口、模板模式、混合模式与调试标签。
@@ -161,10 +156,9 @@ pub(crate) struct SceneRasterizer {
     sprite_pipeline: wgpu::RenderPipeline,
     sprite_additive_pipeline: wgpu::RenderPipeline,
     glyph_pipeline: wgpu::RenderPipeline,
-    legacy_depth_pipeline: wgpu::RenderPipeline,
-    legacy_color_pipeline: wgpu::RenderPipeline,
-    slider_coverage_pipeline: wgpu::RenderPipeline,
+    slider_depth_pipeline: wgpu::RenderPipeline,
     slider_color_pipeline: wgpu::RenderPipeline,
+
     resolve_pipeline: wgpu::RenderPipeline,
     resolve_bind_group: wgpu::BindGroup,
     _depth_stencil: wgpu::Texture,
@@ -328,7 +322,7 @@ impl SceneRasterizer {
                 label: "osu-beatmap-preview glyph pipeline",
             },
         );
-        let legacy_pipeline = |fragment_entry, stencil_mode| {
+        let slider_pipeline = |fragment_entry, stencil_mode| {
             create_scene_pipeline(
                 device,
                 &shader,
@@ -342,32 +336,8 @@ impl SceneRasterizer {
                 },
             )
         };
-        let legacy_depth_pipeline = legacy_pipeline("legacy_depth", StencilMode::LegacyDepth);
-        let legacy_color_pipeline = legacy_pipeline("legacy_color", StencilMode::LegacyColor);
-        let slider_coverage_pipeline = create_scene_pipeline(
-            device,
-            &shader,
-            &solid_layout,
-            sample_count,
-            PipelineSpec {
-                fragment_entry: "solid_fragment",
-                stencil_mode: StencilMode::Coverage,
-                additive: false,
-                label: "osu-beatmap-preview slider coverage pipeline",
-            },
-        );
-        let slider_color_pipeline = create_scene_pipeline(
-            device,
-            &shader,
-            &solid_layout,
-            sample_count,
-            PipelineSpec {
-                fragment_entry: "solid_fragment",
-                stencil_mode: StencilMode::Color,
-                additive: false,
-                label: "osu-beatmap-preview slider color pipeline",
-            },
-        );
+        let slider_depth_pipeline = slider_pipeline("slider_depth", StencilMode::SliderDepth);
+        let slider_color_pipeline = slider_pipeline("slider_color", StencilMode::SliderColor);
         let resolve_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("osu-beatmap-preview alpha resolve layout"),
             bind_group_layouts: &[Some(&texture_layout)],
@@ -396,9 +366,7 @@ impl SceneRasterizer {
             sprite_pipeline,
             sprite_additive_pipeline,
             glyph_pipeline,
-            legacy_depth_pipeline,
-            legacy_color_pipeline,
-            slider_coverage_pipeline,
+            slider_depth_pipeline,
             slider_color_pipeline,
             resolve_pipeline,
             resolve_bind_group,
@@ -506,7 +474,7 @@ impl SceneRasterizer {
             // 同一 Queue 的写入与提交按序执行，上一帧读取结束后才会覆盖缓冲。
             queue.write_buffer(self.vertex_buffer.as_ref().unwrap(), 0, bytes);
         }
-        // 每条 Legacy 滑条从空深度和模板开始, 中间 pass 保留未解析的 MSAA 样本.
+        // 每条滑条从空深度和模板开始，中间 pass 保留未解析的 MSAA 样本。
         let mut remaining = batches.as_slice();
         let mut load = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
         loop {
@@ -514,7 +482,7 @@ impl SceneRasterizer {
                 .iter()
                 .enumerate()
                 .skip(1)
-                .find(|(_, batch)| batch.kind == BatchKind::LegacyDepth)
+                .find(|(_, batch)| batch.kind == BatchKind::SliderDepth)
                 .map_or(remaining.len(), |(index, _)| index);
             let (group, rest) = remaining.split_at(end);
             let (view, resolve_target, store) = if !rest.is_empty() {
@@ -560,7 +528,6 @@ impl SceneRasterizer {
                         batch.scissor[2],
                         batch.scissor[3],
                     );
-                    pass.set_stencil_reference(stencil_reference(batch.kind) as u32);
                     match batch.kind {
                         BatchKind::Solid => pass.set_pipeline(&self.solid_pipeline),
                         BatchKind::Sprite(key) => {
@@ -610,14 +577,8 @@ impl SceneRasterizer {
                                 &[],
                             );
                         }
-                        BatchKind::LegacyDepth => pass.set_pipeline(&self.legacy_depth_pipeline),
-                        BatchKind::LegacyColor => pass.set_pipeline(&self.legacy_color_pipeline),
-                        BatchKind::SliderBorderCoverage | BatchKind::SliderBodyCoverage => {
-                            pass.set_pipeline(&self.slider_coverage_pipeline);
-                        }
-                        BatchKind::SliderBorderColor | BatchKind::SliderBodyColor => {
-                            pass.set_pipeline(&self.slider_color_pipeline);
-                        }
+                        BatchKind::SliderDepth => pass.set_pipeline(&self.slider_depth_pipeline),
+                        BatchKind::SliderColor => pass.set_pipeline(&self.slider_color_pipeline),
                     }
                     pass.draw(batch.vertices.clone(), 0..1);
                 }
@@ -804,33 +765,27 @@ fn create_scene_pipeline(
             0,
             wgpu::ColorWrites::ALL,
         ),
-        StencilMode::LegacyDepth => (
+        StencilMode::SliderDepth => (
             wgpu::CompareFunction::Always,
             wgpu::StencilOperation::Keep,
             0,
             wgpu::ColorWrites::empty(),
         ),
-        StencilMode::Coverage => (
-            wgpu::CompareFunction::NotEqual,
-            wgpu::StencilOperation::Replace,
-            0xff,
-            wgpu::ColorWrites::empty(),
-        ),
-        StencilMode::Color | StencilMode::LegacyColor => (
+        StencilMode::SliderColor => (
             wgpu::CompareFunction::Equal,
             wgpu::StencilOperation::IncrementClamp,
             0xff,
             wgpu::ColorWrites::ALL,
         ),
     };
-    let legacy = matches!(
+    let slider = matches!(
         stencil_mode,
-        StencilMode::LegacyDepth | StencilMode::LegacyColor
+        StencilMode::SliderDepth | StencilMode::SliderColor
     );
     let mut buffer = GpuVertex::layout();
-    if legacy {
-        const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
-            0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Float32
+    if slider {
+        const ATTRIBUTES: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
+            0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4, 5 => Unorm16x2
         ];
         buffer.attributes = &ATTRIBUTES;
     }
@@ -845,8 +800,8 @@ fn create_scene_pipeline(
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some(if legacy {
-                "legacy_vertex"
+            entry_point: Some(if slider {
+                "slider_vertex"
             } else {
                 "scene_vertex"
             }),
@@ -856,10 +811,10 @@ fn create_scene_pipeline(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth24PlusStencil8,
-            depth_write_enabled: Some(stencil_mode == StencilMode::LegacyDepth),
+            depth_write_enabled: Some(stencil_mode == StencilMode::SliderDepth),
             depth_compare: Some(match stencil_mode {
-                StencilMode::LegacyDepth => wgpu::CompareFunction::Less,
-                StencilMode::LegacyColor => wgpu::CompareFunction::Equal,
+                StencilMode::SliderDepth => wgpu::CompareFunction::Less,
+                StencilMode::SliderColor => wgpu::CompareFunction::Equal,
                 _ => wgpu::CompareFunction::Always,
             }),
             stencil: wgpu::StencilState {
@@ -1151,8 +1106,24 @@ fn build_batches(
                 current_scissor(&clips, offset, target_width, target_height),
                 *center,
                 *radius,
-                *thickness,
-                *color,
+                (*radius - *thickness).max(0.0),
+                [*color; 2],
+                offset,
+                target_width,
+                target_height,
+            ),
+            DrawCommand::GradientRing {
+                center,
+                radius,
+                inner_radius,
+                colors,
+            } => push_ring(
+                &mut batches,
+                current_scissor(&clips, offset, target_width, target_height),
+                *center,
+                *radius,
+                *inner_radius,
+                *colors,
                 offset,
                 target_width,
                 target_height,
@@ -1183,52 +1154,16 @@ fn build_batches(
                 legacy,
             } => {
                 let clip = current_scissor(&clips, offset, target_width, target_height);
-                if *legacy {
-                    if *thickness > 0.0 && border[3] != 0 && clip[2] != 0 && clip[3] != 0 {
-                        let mesh = legacy_mesh(
-                            vertices,
-                            *thickness,
-                            *inner_thickness,
-                            *border,
-                            *body,
-                            offset,
-                            target_width,
-                            target_height,
-                        );
-                        push_slider_passes(
-                            &mut batches,
-                            clip,
-                            mesh,
-                            BatchKind::LegacyDepth,
-                            BatchKind::LegacyColor,
-                        );
-                    }
-                    continue;
+                if *thickness > 0.0
+                    && (border[3] != 0 || body[3] != 0)
+                    && clip[2] != 0
+                    && clip[3] != 0
+                {
+                    let profile =
+                        SliderProfile::new(*thickness, *inner_thickness, *border, *body, *legacy);
+                    let mesh = slider_mesh(vertices, &profile, offset, target_width, target_height);
+                    push_slider_passes(&mut batches, clip, mesh);
                 }
-                push_slider_layer(
-                    &mut batches,
-                    clip,
-                    vertices,
-                    *thickness,
-                    *border,
-                    offset,
-                    target_width,
-                    target_height,
-                    BatchKind::SliderBorderCoverage,
-                    BatchKind::SliderBorderColor,
-                );
-                push_slider_layer(
-                    &mut batches,
-                    clip,
-                    vertices,
-                    *inner_thickness,
-                    *body,
-                    offset,
-                    target_width,
-                    target_height,
-                    BatchKind::SliderBodyCoverage,
-                    BatchKind::SliderBodyColor,
-                );
             }
         }
     }
@@ -1337,66 +1272,36 @@ fn push_ring(
     scissor: [u32; 4],
     center: [f32; 2],
     outer_radius: f32,
-    thickness: f32,
-    color: Rgba,
+    inner_radius: f32,
+    [top, bottom]: [Rgba; 2],
     offset: [f32; 2],
     width: u32,
     height: u32,
 ) {
-    if outer_radius <= 0.0 || thickness <= 0.0 || color[3] == 0 {
-        return;
-    }
-    let inner_radius = (outer_radius - thickness).max(0.0);
-    if inner_radius == 0.0 {
-        push_circle(
-            batches,
-            scissor,
-            center,
-            outer_radius,
-            color,
-            offset,
-            width,
-            height,
-        );
+    if outer_radius <= inner_radius || (top[3] == 0 && bottom[3] == 0) {
         return;
     }
     let segments = circle_segments(outer_radius);
-    let color = color_f32(color);
-    let mut vertices = Vec::with_capacity(segments * 6);
-    for index in 0..segments {
-        let outer_a = vertex(
-            radial_point(center, outer_radius, index, segments),
-            [0.0; 2],
-            color,
-            offset,
-            width,
-            height,
-        );
-        let outer_b = vertex(
-            radial_point(center, outer_radius, index + 1, segments),
-            [0.0; 2],
-            color,
-            offset,
-            width,
-            height,
-        );
-        let inner_a = vertex(
-            radial_point(center, inner_radius, index, segments),
-            [0.0; 2],
-            color,
-            offset,
-            width,
-            height,
-        );
-        let inner_b = vertex(
-            radial_point(center, inner_radius, index + 1, segments),
-            [0.0; 2],
-            color,
-            offset,
-            width,
-            height,
-        );
-        vertices.extend_from_slice(&[outer_a, outer_b, inner_b, outer_a, inner_b, inner_a]);
+    let top = color_f32(top);
+    let bottom = color_f32(bottom);
+    // 顶点颜色是屏幕纵坐标的一次函数，三角形内插后渐变不会随滑条方向旋转。
+    let at = |point: [f32; 2]| {
+        let t = 0.5 + (point[1] - center[1]) / (2.0 * outer_radius);
+        let color = std::array::from_fn(|i| top[i] + (bottom[i] - top[i]) * t);
+        vertex(point, [0.0; 2], color, offset, width, height)
+    };
+    let mut vertices = Vec::with_capacity(segments * if inner_radius > 0.0 { 6 } else { 3 });
+    let mut outer_a = at(radial_point(center, outer_radius, 0, segments));
+    let mut inner_a = at(radial_point(center, inner_radius, 0, segments));
+    for index in 1..=segments {
+        let outer_b = at(radial_point(center, outer_radius, index, segments));
+        vertices.extend_from_slice(&[outer_a, outer_b, inner_a]);
+        if inner_radius > 0.0 {
+            let inner_b = at(radial_point(center, inner_radius, index, segments));
+            vertices.extend_from_slice(&[inner_a, outer_b, inner_b]);
+            inner_a = inner_b;
+        }
+        outer_a = outer_b;
     }
     push_batch(batches, BatchKind::Solid, scissor, vertices);
 }
@@ -1474,119 +1379,24 @@ fn push_line(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn push_slider_layer(
-    batches: &mut Vec<DrawBatch>,
-    scissor: [u32; 4],
+fn slider_mesh(
     points: &[[f32; 2]],
-    thickness: f32,
-    color: Rgba,
-    offset: [f32; 2],
-    width: u32,
-    height: u32,
-    coverage_kind: BatchKind,
-    color_kind: BatchKind,
-) {
-    if points.is_empty() || thickness <= 0.0 || color[3] == 0 || scissor[2] == 0 || scissor[3] == 0
-    {
-        return;
-    }
-    let mut path = Vec::with_capacity(points.len());
-    for &point in points {
-        if path
-            .last()
-            .is_none_or(|last: &[f32; 2]| (point[0] - last[0]).hypot(point[1] - last[1]) > 1e-4)
-        {
-            path.push(point);
-        }
-    }
-    let mut vertices = Vec::new();
-    let rgba = color_f32(color);
-    for segment in path.windows(2) {
-        let from = segment[0];
-        let to = segment[1];
-        let dx = to[0] - from[0];
-        let dy = to[1] - from[1];
-        let length = dx.hypot(dy);
-        if length <= f32::EPSILON {
-            continue;
-        }
-        let scale = thickness / (2.0 * length);
-        let normal = [-dy * scale, dx * scale];
-        let quad_points = [
-            [from[0] + normal[0], from[1] + normal[1]],
-            [to[0] + normal[0], to[1] + normal[1]],
-            [to[0] - normal[0], to[1] - normal[1]],
-            [from[0] - normal[0], from[1] - normal[1]],
-        ];
-        let positions =
-            quad_points.map(|point| vertex(point, [0.0; 2], rgba, offset, width, height));
-        vertices.extend_from_slice(&[
-            positions[0],
-            positions[1],
-            positions[2],
-            positions[0],
-            positions[2],
-            positions[3],
-        ]);
-    }
-    // 圆形连接头和端帽保留 CPU 的 round join 外观；stencil coverage pass 会将重叠区域去重。
-    let segments = circle_segments(thickness / 2.0);
-    let unit_circle: Vec<_> = (0..=segments)
-        .map(|index| radial_point([0.0; 2], 1.0, index, segments))
-        .collect();
-    for &center in &path {
-        let center_vertex = vertex(center, [0.0; 2], rgba, offset, width, height);
-        for index in 0..segments {
-            vertices.extend_from_slice(&[
-                center_vertex,
-                vertex(
-                    [
-                        center[0] + unit_circle[index][0] * thickness / 2.0,
-                        center[1] + unit_circle[index][1] * thickness / 2.0,
-                    ],
-                    [0.0; 2],
-                    rgba,
-                    offset,
-                    width,
-                    height,
-                ),
-                vertex(
-                    [
-                        center[0] + unit_circle[index + 1][0] * thickness / 2.0,
-                        center[1] + unit_circle[index + 1][1] * thickness / 2.0,
-                    ],
-                    [0.0; 2],
-                    rgba,
-                    offset,
-                    width,
-                    height,
-                ),
-            ]);
-        }
-    }
-    push_slider_passes(batches, scissor, vertices, coverage_kind, color_kind);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn legacy_mesh(
-    points: &[[f32; 2]],
-    thickness: f32,
-    inner_thickness: f32,
-    border: Rgba,
-    body: Rgba,
+    profile: &SliderProfile,
     offset: [f32; 2],
     width: u32,
     height: u32,
 ) -> Vec<GpuVertex> {
-    // 复用颜色槽的 16 字节, Legacy 管线按两个 Unorm8x4 和内外径比读取.
+    // 复用颜色槽的 16 字节。中心与边缘共用轨道透明度，空出的通道传递阴影透明度。
+    let mut center = profile.center;
+    center[3] = profile.shadow_alpha;
+    let boundaries = [profile.inner, profile.outer].map(|v| (v * 65535.0).round() as u16);
     let style = [
-        f32::from_ne_bytes(border),
-        f32::from_ne_bytes(body),
-        (inner_thickness / thickness).clamp(0.0, 1.0),
-        0.0,
+        f32::from_ne_bytes(profile.border),
+        f32::from_ne_bytes(profile.edge),
+        f32::from_ne_bytes(center),
+        f32::from_ne_bytes(bytemuck::cast(boundaries)),
     ];
-    let radius = thickness * 0.5 * (64.0 / 59.0);
+    let radius = profile.radius;
     let mut vertices = Vec::with_capacity(points.len() * 12);
     let mut emit = |corners: [[f32; 2]; 4], local: [[f32; 2]; 4]| {
         let positions = corners.map(|point| position(point, offset, width, height));
@@ -1624,25 +1434,19 @@ fn legacy_mesh(
     vertices
 }
 
-fn push_slider_passes(
-    batches: &mut Vec<DrawBatch>,
-    scissor: [u32; 4],
-    vertices: Vec<GpuVertex>,
-    coverage_kind: BatchKind,
-    color_kind: BatchKind,
-) {
+fn push_slider_passes(batches: &mut Vec<DrawBatch>, scissor: [u32; 4], vertices: Vec<GpuVertex>) {
     if vertices.is_empty() {
         return;
     }
     // 两遍绘制共用同一份几何与上传区间.
     let vertices = Arc::new(vertices);
     batches.push(DrawBatch {
-        kind: coverage_kind,
+        kind: BatchKind::SliderDepth,
         scissor,
         vertices: Arc::clone(&vertices),
     });
     batches.push(DrawBatch {
-        kind: color_kind,
+        kind: BatchKind::SliderColor,
         scissor,
         vertices,
     });
@@ -1701,14 +1505,6 @@ fn upload_batches(batches: Vec<DrawBatch>) -> (Vec<GpuVertex>, Vec<UploadedBatch
         });
     }
     (vertices, uploaded)
-}
-
-fn stencil_reference(kind: BatchKind) -> u8 {
-    match kind {
-        BatchKind::SliderBorderCoverage | BatchKind::SliderBorderColor => 1,
-        BatchKind::SliderBodyCoverage | BatchKind::SliderBodyColor => 3,
-        _ => 0,
-    }
 }
 
 fn rect_positions(rect: SceneRect, offset: [f32; 2], width: u32, height: u32) -> [[f32; 2]; 4] {
@@ -1904,9 +1700,9 @@ mod tests {
         assert!(build_batches(&unbalanced, 100, 50).is_err());
     }
 
-    /// 滑条网格生成两层圆角覆盖的并集。
+    /// 滑条边框和轨道复用同一组圆角几何，深度和着色只上传一次。
     #[test]
-    fn slider_mesh_generates_two_rounded_coverage_layers() {
+    fn slider_depth_and_color_share_geometry() {
         let points: Arc<[[f32; 2]]> = Arc::from([[10.0, 10.0], [40.0, 10.0], [40.0, 30.0]]);
         let scene = scene(vec![DrawCommand::SliderMesh {
             vertices: points,
@@ -1917,21 +1713,13 @@ mod tests {
             body: [255, 0, 0, 255],
         }]);
         let batches = build_batches(&scene, 100, 50).unwrap();
-        assert_eq!(batches.len(), 4);
-        assert_eq!(batches[0].kind, BatchKind::SliderBorderCoverage);
-        assert_eq!(batches[1].kind, BatchKind::SliderBorderColor);
-        assert_eq!(batches[2].kind, BatchKind::SliderBodyCoverage);
-        assert_eq!(batches[3].kind, BatchKind::SliderBodyColor);
-        assert_eq!(batches[0].vertices.len(), batches[1].vertices.len());
-        assert_eq!(batches[2].vertices.len(), batches[3].vertices.len());
-        assert_eq!(stencil_reference(batches[0].kind), 1);
-        assert_eq!(stencil_reference(batches[2].kind), 3);
-        let expected = batches[0].vertices.len() + batches[2].vertices.len();
+        assert_eq!(batches.len(), 2);
+        assert_eq!(batches[0].kind, BatchKind::SliderDepth);
+        assert_eq!(batches[1].kind, BatchKind::SliderColor);
+        let expected = batches[0].vertices.len();
         let (vertices, uploaded) = upload_batches(batches);
         assert_eq!(vertices.len(), expected);
         assert_eq!(uploaded[0].vertices, uploaded[1].vertices);
-        assert_eq!(uploaded[2].vertices, uploaded[3].vertices);
-        assert!(uploaded[0].vertices.end <= uploaded[2].vertices.start);
     }
 
     /// 资源键只认图像实例：换图换键，同一张图跨帧（编号可变）复用同一键。

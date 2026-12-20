@@ -26,26 +26,28 @@ fn premultiply(color: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(color.rgb * color.a, color.a);
 }
 
-struct LegacyVertex {
+struct SliderVertex {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(linear, sample) local: vec2<f32>,
     @location(1) @interpolate(flat) border: vec4<f32>,
-    @location(2) @interpolate(flat) body: vec4<f32>,
-    @location(3) @interpolate(flat) inner: f32,
+    @location(2) @interpolate(flat) edge: vec4<f32>,
+    @location(3) @interpolate(flat) center_shadow: vec4<f32>,
+    @location(4) @interpolate(flat) boundaries: vec2<f32>,
 };
 
 @vertex
-fn legacy_vertex(
+fn slider_vertex(
     @location(0) position: vec2<f32>,
     @location(1) local: vec2<f32>,
     @location(2) border: vec4<f32>,
-    @location(3) body: vec4<f32>,
-    @location(4) inner: f32,
-) -> LegacyVertex {
-    return LegacyVertex(vec4<f32>(position, 0.0, 1.0), local, border, body, inner);
+    @location(3) edge: vec4<f32>,
+    @location(4) center_shadow: vec4<f32>,
+    @location(5) boundaries: vec2<f32>,
+) -> SliderVertex {
+    return SliderVertex(vec4<f32>(position, 0.0, 1.0), local, border, edge, center_shadow, boundaries);
 }
 
-fn legacy_distance(local: vec2<f32>) -> f32 {
+fn slider_distance(local: vec2<f32>) -> f32 {
     let d = length(local);
     if d >= 1.0 {
         discard;
@@ -54,30 +56,28 @@ fn legacy_distance(local: vec2<f32>) -> f32 {
 }
 
 @fragment
-fn legacy_depth(input: LegacyVertex) -> @builtin(frag_depth) f32 {
-    return legacy_distance(input.local);
+fn slider_depth(input: SliderVertex) -> @builtin(frag_depth) f32 {
+    return slider_distance(input.local);
 }
 
-struct LegacyFragment {
+struct SliderFragment {
     @builtin(frag_depth) depth: f32,
     @location(0) color: vec4<f32>,
 };
 
 @fragment
-fn legacy_color(input: LegacyVertex) -> LegacyFragment {
-    let d = legacy_distance(input.local);
-    let outer = 59.0 / 64.0;
-    let inner = input.inner * outer;
+fn slider_color(input: SliderVertex) -> SliderFragment {
+    let d = slider_distance(input.local);
+    let inner = input.boundaries.x;
+    let outer = input.boundaries.y;
     var color = input.border;
     if d > outer {
-        let alpha = 0.25 * input.border.a * (1.0 - d) / (1.0 - outer);
+        let alpha = input.center_shadow.a * (1.0 - d) / (1.0 - outer);
         color = vec4<f32>(0.0, 0.0, 0.0, alpha);
     } else if d < inner {
-        let center = min(input.body.rgb * 1.125 + vec3<f32>(0.25), vec3<f32>(1.0));
-        let edge = input.body.rgb / 1.1;
-        color = vec4<f32>(mix(center, edge, d / inner), input.body.a);
+        color = vec4<f32>(mix(input.center_shadow.rgb, input.edge.rgb, d / inner), input.edge.a);
     }
-    return LegacyFragment(d, premultiply(color));
+    return SliderFragment(d, premultiply(color));
 }
 
 @fragment

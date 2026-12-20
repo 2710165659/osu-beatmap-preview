@@ -1,11 +1,10 @@
 //! Standard WGPU 皮肤渲染适配, 按物件与图层逐层回退到默认几何绘制.
 
 use crate::domain::models::StandardHitObject;
-use crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BODY_ALPHA;
 use crate::render::cpu::modes::standard::context::to_frame_point;
 use crate::render::cpu::modes::standard::context::RenderContext;
 use crate::render::cpu::modes::standard::slider::{
-    alpha_to_byte, darken, slider_ball_arrow_angle, SliderRenderData,
+    alpha_to_byte, slider_ball_arrow_angle, SliderRenderData,
 };
 use crate::render::cpu::modes::standard::spinner;
 use crate::render::scene::SceneRect;
@@ -156,45 +155,6 @@ pub(crate) fn draw_approach_skin(
     spec.color = [color[0], color[1], color[2], alpha_to_byte(opacity)];
     scene.skin_sprite(sprite, spec);
     true
-}
-
-pub(crate) fn slider_colors(
-    context: &RenderContext,
-    skin: Option<&Skin>,
-    color: [u8; 3],
-    alpha: u8,
-) -> ([u8; 4], [u8; 4]) {
-    let border = match skin {
-        Some(skin) => skin
-            .config
-            .colours
-            .slider_border
-            .map_or([255, 255, 255, alpha], |c| [c[0], c[1], c[2], alpha]),
-        None => [color[0], color[1], color[2], alpha],
-    };
-    let body = if context.settings.traceable {
-        let mut background = context.style.background_color;
-        if skin.is_some() {
-            background[3] = ((background[3] as u16 * alpha as u16 + 127) / 255) as u8;
-        }
-        background
-    } else if let Some(track) = skin.and_then(|skin| skin.config.colours.slider_track_override) {
-        [
-            track[0],
-            track[1],
-            track[2],
-            (alpha as f64 * ARGON_SLIDER_BODY_ALPHA).round() as u8,
-        ]
-    } else {
-        let value = darken(color, 4.0);
-        [
-            value[0],
-            value[1],
-            value[2],
-            (alpha as f64 * ARGON_SLIDER_BODY_ALPHA).round() as u8,
-        ]
-    };
-    (border, body)
 }
 
 pub(crate) fn draw_slider_end_skin(

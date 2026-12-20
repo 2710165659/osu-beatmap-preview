@@ -98,6 +98,13 @@ pub enum DrawCommand {
         thickness: f32,
         color: Rgba,
     },
+    /// 以外径为渐变范围，内径为零时绘制实心圆。
+    GradientRing {
+        center: [f32; 2],
+        radius: f32,
+        inner_radius: f32,
+        colors: [Rgba; 2],
+    },
     Line {
         from: [f32; 2],
         to: [f32; 2],
@@ -304,6 +311,21 @@ impl FrameSceneBuilder {
         });
     }
 
+    pub fn gradient_ring(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        inner_radius: f32,
+        colors: [Rgba; 2],
+    ) {
+        self.commands.push(DrawCommand::GradientRing {
+            center,
+            radius,
+            inner_radius,
+            colors,
+        });
+    }
+
     pub fn line(&mut self, from: [f32; 2], to: [f32; 2], thickness: f32, color: Rgba) {
         self.commands.push(DrawCommand::Line {
             from,
@@ -491,6 +513,17 @@ fn transform_command(
             radius: *radius * scale,
             thickness: *thickness * scale,
             color: *color,
+        },
+        DrawCommand::GradientRing {
+            center,
+            radius,
+            inner_radius,
+            colors,
+        } => DrawCommand::GradientRing {
+            center: point(*center),
+            radius: *radius * scale,
+            inner_radius: *inner_radius * scale,
+            colors: *colors,
         },
         DrawCommand::Line {
             from,
