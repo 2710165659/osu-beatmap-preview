@@ -391,7 +391,8 @@ fn draw_slider_state(
         let alpha = alpha_to_byte(body_alpha);
         let (border, body) =
             skin::slider_colors(context, scene.skin().map(Arc::as_ref), color, alpha);
-        scene.slider_mesh(path, context.slider_body_width as f32, border, body);
+        let (outer, inner) = context.slider_body_widths(scene.skin().is_some());
+        scene.slider_mesh(path, outer as f32, inner as f32, border, body);
     }
     if body_alpha > 0.0 && snake_end >= 0.999 && !context.settings.traceable {
         if let (Some(skin), Some(&tail)) = (scene.skin().cloned(), slider.full_path.last()) {

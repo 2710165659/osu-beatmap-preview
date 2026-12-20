@@ -112,6 +112,7 @@ pub enum DrawCommand {
     SliderMesh {
         vertices: Arc<[[f32; 2]]>,
         thickness: f32,
+        inner_thickness: f32,
         border: Rgba,
         body: Rgba,
     },
@@ -356,12 +357,14 @@ impl FrameSceneBuilder {
         &mut self,
         vertices: Arc<[[f32; 2]]>,
         thickness: f32,
+        inner_thickness: f32,
         border: Rgba,
         body: Rgba,
     ) {
         self.commands.push(DrawCommand::SliderMesh {
             vertices,
             thickness,
+            inner_thickness,
             border,
             body,
         });
@@ -510,6 +513,7 @@ fn transform_command(
         DrawCommand::SliderMesh {
             vertices,
             thickness,
+            inner_thickness,
             border,
             body,
         } => DrawCommand::SliderMesh {
@@ -523,6 +527,7 @@ fn transform_command(
                     .into()
             },
             thickness: *thickness * scale,
+            inner_thickness: *inner_thickness * scale,
             border: *border,
             body: *body,
         },
@@ -576,6 +581,7 @@ mod tests {
         let command = DrawCommand::SliderMesh {
             vertices: Arc::clone(&vertices),
             thickness: 3.0,
+            inner_thickness: 2.0,
             border: [0; 4],
             body: [255; 4],
         };
