@@ -177,6 +177,7 @@ impl FrameBackend for CpuRasterizer {
                 DrawCommand::SliderMesh {
                     vertices,
                     thickness,
+                    inner_thickness,
                     border,
                     body,
                 } => {
@@ -194,7 +195,7 @@ impl FrameBackend for CpuRasterizer {
                             points[0][1] as f64,
                             points[1][0] as f64,
                             points[1][1] as f64,
-                            (*thickness * 0.72) as f64,
+                            *inner_thickness as f64,
                             *body,
                         );
                     }

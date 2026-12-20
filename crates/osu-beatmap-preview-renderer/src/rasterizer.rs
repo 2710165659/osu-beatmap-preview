@@ -1090,6 +1090,7 @@ fn build_batches(
             DrawCommand::SliderMesh {
                 vertices,
                 thickness,
+                inner_thickness,
                 border,
                 body,
             } => {
@@ -1110,7 +1111,7 @@ fn build_batches(
                     &mut batches,
                     clip,
                     vertices,
-                    *thickness * 0.72,
+                    *inner_thickness,
                     *body,
                     offset,
                     target_width,
@@ -1734,6 +1735,7 @@ mod tests {
         let scene = scene(vec![DrawCommand::SliderMesh {
             vertices: points,
             thickness: 12.0,
+            inner_thickness: 9.6,
             border: [0, 0, 0, 255],
             body: [255, 0, 0, 255],
         }]);

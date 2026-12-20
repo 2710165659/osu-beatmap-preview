@@ -179,7 +179,6 @@ pub struct RenderContext {
     pub style: crate::render::shared::standard::style::StandardRenderStyle,
     pub frame_layout: FrameLayout,
     pub frame_circle_diameter: i64,
-    pub slider_body_width: i64,
     pub spinner_size: i64,
     pub spinner_od: f64,
     pub spinner_rate: f64,
@@ -204,6 +203,19 @@ pub struct RenderContext {
 }
 
 impl RenderContext {
+    pub fn slider_body_widths(&self, legacy: bool) -> (f64, f64) {
+        use super::constants::{ARGON_SLIDER_BORDER_PORTION, ARGON_SLIDER_WIDTH_RATIO};
+
+        let diameter = self.frame_circle_diameter as f64;
+        if legacy {
+            // Legacy 的 128px 圈两侧各留 5px 阴影, 可见边框每侧占 7px.
+            (diameter * 118.0 / 128.0, diameter * 104.0 / 128.0)
+        } else {
+            let outer = diameter * ARGON_SLIDER_WIDTH_RATIO;
+            (outer, outer * (1.0 - ARGON_SLIDER_BORDER_PORTION))
+        }
+    }
+
     pub fn with_skin(mut self, skin: Option<Arc<crate::skin::Skin>>) -> Self {
         self.custom_skin = skin;
         self
@@ -497,12 +509,6 @@ fn build_context(
         settings,
         frame_layout,
         frame_circle_diameter,
-        slider_body_width: py_round(
-            settings.circle_diameter as f64
-                * crate::render::cpu::modes::standard::constants::ARGON_SLIDER_WIDTH_RATIO
-                * frame_layout.scale,
-        )
-        .max(1),
         spinner_size: py_round(
             crate::render::cpu::modes::standard::constants::PLAYFIELD_WIDTH
                 .min(crate::render::cpu::modes::standard::constants::PLAYFIELD_HEIGHT)
@@ -1019,8 +1025,8 @@ mod tests {
                     content_context.frame_circle_diameter
                 );
                 assert_eq!(
-                    video_context.slider_body_width,
-                    content_context.slider_body_width
+                    video_context.slider_body_widths(false),
+                    content_context.slider_body_widths(false)
                 );
                 assert_eq!(
                     video_context.slider_follow_size,
@@ -1061,7 +1067,7 @@ mod tests {
                     context.frame_layout.frame_width,
                     context.frame_layout.frame_height,
                     context.frame_circle_diameter,
-                    context.slider_body_width,
+                    context.slider_body_widths(false),
                     context.slider_follow_size,
                     context.spinner_size,
                 )

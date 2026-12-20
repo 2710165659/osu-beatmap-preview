@@ -102,7 +102,7 @@ pub fn draw_slider_body(
     }
     let layer = render_slider_body_layer(
         points,
-        context.slider_body_width,
+        context.slider_body_widths(context.custom_skin.is_some()),
         color,
         alpha_to_byte(alpha),
         traceable,
@@ -140,7 +140,7 @@ pub fn draw_cached_slider_body(
     let shared = context.body_layers.get_or_init(index, || {
         render_slider_body_layer(
             &slider_data.frame_path.points,
-            context.slider_body_width,
+            context.slider_body_widths(context.custom_skin.is_some()),
             color,
             255,
             traceable,
@@ -166,7 +166,7 @@ pub fn draw_cached_slider_body(
 #[allow(clippy::too_many_arguments)]
 pub fn render_slider_body_layer(
     points: &[(f64, f64)],
-    width: i64,
+    (outer_width, inner_width): (f64, f64),
     color: [u8; 3],
     alpha_byte: u8,
     traceable: bool,
@@ -176,7 +176,7 @@ pub fn render_slider_body_layer(
     skin: Option<&crate::skin::Skin>,
 ) -> CachedLayer {
     let scale = style.slider_supersample;
-    let pad = (width + 4) as f64;
+    let pad = outer_width + 4.0;
     let min_x = points.iter().map(|p| p.0).fold(f64::MAX, f64::min);
     let min_y = points.iter().map(|p| p.1).fold(f64::MAX, f64::min);
     let max_x = points.iter().map(|p| p.0).fold(f64::MIN, f64::max);
@@ -199,17 +199,8 @@ pub fn render_slider_body_layer(
         })
         .collect();
 
-    let border_portion = if skin.is_some() {
-        0.075
-    } else {
-        crate::render::cpu::modes::standard::constants::ARGON_SLIDER_BORDER_PORTION
-    };
-    let effective_width = if skin.is_some() {
-        py_round(width as f64 * (0.91 / crate::render::cpu::modes::standard::constants::ARGON_SLIDER_WIDTH_RATIO)).max(1)
-    } else {
-        width
-    };
-    let inner_width = py_round(effective_width as f64 * (1.0 - border_portion)).max(1);
+    let outer_width = outer_width * scale as f64;
+    let inner_width = inner_width * scale as f64;
     let body_alpha_ratio = if skin.is_some() {
         0.7
     } else {
@@ -251,7 +242,7 @@ pub fn render_slider_body_layer(
         // 保留形状和尺寸并得到仅边框的外观。
         layer.stroke_polyline(
             &scaled_points,
-            (effective_width * scale) as f64,
+            outer_width,
             [
                 border_color[0],
                 border_color[1],
@@ -264,14 +255,14 @@ pub fn render_slider_body_layer(
         let bg = style.background_color;
         layer.stroke_polyline(
             &scaled_points,
-            (inner_width * scale) as f64,
+            inner_width,
             [bg[0], bg[1], bg[2], 255],
             true,
         );
     } else {
         layer.stroke_polyline(
             &scaled_points,
-            (effective_width * scale) as f64,
+            outer_width,
             [
                 border_color[0],
                 border_color[1],
@@ -282,7 +273,7 @@ pub fn render_slider_body_layer(
         );
         layer.stroke_polyline(
             &scaled_points,
-            (inner_width * scale) as f64,
+            inner_width,
             [inner_color[0], inner_color[1], inner_color[2], body_alpha],
             true,
         );
