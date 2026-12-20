@@ -497,6 +497,7 @@ mod tests {
             DrawCommand::SliderMesh {
                 vertices: Arc::from([[56.0, 50.0], [72.0, 44.0], [86.0, 52.0]]),
                 thickness: 10.0,
+                legacy: false,
                 inner_thickness: 8.0,
                 border: [255, 255, 255, 255],
                 body: [255, 64, 128, 255],
@@ -551,6 +552,7 @@ mod tests {
             commands: vec![DrawCommand::SliderMesh {
                 vertices: Arc::from([[20.0, 20.0], [50.0, 20.0], [50.0, 50.0]]),
                 thickness: 12.0,
+                legacy: false,
                 inner_thickness: 9.6,
                 border: [255, 0, 0, 128],
                 body: [0, 0, 0, 0],

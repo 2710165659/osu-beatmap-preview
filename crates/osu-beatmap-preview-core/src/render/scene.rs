@@ -115,6 +115,7 @@ pub enum DrawCommand {
         inner_thickness: f32,
         border: Rgba,
         body: Rgba,
+        legacy: bool,
     },
 }
 
@@ -367,6 +368,7 @@ impl FrameSceneBuilder {
             inner_thickness,
             border,
             body,
+            legacy: self.skin.is_some(),
         });
     }
 
@@ -516,6 +518,7 @@ fn transform_command(
             inner_thickness,
             border,
             body,
+            legacy,
         } => DrawCommand::SliderMesh {
             vertices: if scale == 1.0 && offset == [0.0, 0.0] {
                 Arc::clone(vertices)
@@ -530,6 +533,7 @@ fn transform_command(
             inner_thickness: *inner_thickness * scale,
             border: *border,
             body: *body,
+            legacy: *legacy,
         },
     }
 }
@@ -584,6 +588,7 @@ mod tests {
             inner_thickness: 2.0,
             border: [0; 4],
             body: [255; 4],
+            legacy: false,
         };
         for (scale, offset) in [(1.0, [0.0, 0.0]), (1.5, [2.0, 3.0])] {
             let DrawCommand::SliderMesh {

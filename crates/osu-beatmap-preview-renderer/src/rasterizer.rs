@@ -101,6 +101,8 @@ enum BatchKind {
     Glyph(ResourceKey),
     /// 外部纹理槽位（浏览器视频帧 GPU 直拷），内容由 `external_texture` 填充。
     ExternalSprite(u32),
+    LegacyDepth,
+    LegacyColor,
     SliderBorderCoverage,
     SliderBorderColor,
     SliderBodyCoverage,
@@ -110,6 +112,8 @@ enum BatchKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StencilMode {
     Keep,
+    LegacyDepth,
+    LegacyColor,
     Coverage,
     Color,
 }
@@ -157,6 +161,8 @@ pub(crate) struct SceneRasterizer {
     sprite_pipeline: wgpu::RenderPipeline,
     sprite_additive_pipeline: wgpu::RenderPipeline,
     glyph_pipeline: wgpu::RenderPipeline,
+    legacy_depth_pipeline: wgpu::RenderPipeline,
+    legacy_color_pipeline: wgpu::RenderPipeline,
     slider_coverage_pipeline: wgpu::RenderPipeline,
     slider_color_pipeline: wgpu::RenderPipeline,
     resolve_pipeline: wgpu::RenderPipeline,
@@ -216,7 +222,7 @@ impl SceneRasterizer {
             mip_level_count: 1,
             sample_count,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Stencil8,
+            format: wgpu::TextureFormat::Depth24PlusStencil8,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
@@ -248,7 +254,22 @@ impl SceneRasterizer {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let shader = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
+        let source = include_str!("scene.wgsl");
+        // WebGL2 的 GLSL ES 3.00 不支持 sample 和 noperspective 插值.
+        let source = if device.adapter_info().backend == wgpu::Backend::Gl {
+            source
+                .replace(
+                    "@interpolate(linear, sample)",
+                    "@interpolate(perspective, centroid)",
+                )
+                .into()
+        } else {
+            source.into()
+        };
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(source),
+        });
         let scene_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("osu-beatmap-preview scene pipeline layout"),
             bind_group_layouts: &[Some(&texture_layout)],
@@ -307,6 +328,22 @@ impl SceneRasterizer {
                 label: "osu-beatmap-preview glyph pipeline",
             },
         );
+        let legacy_pipeline = |fragment_entry, stencil_mode| {
+            create_scene_pipeline(
+                device,
+                &shader,
+                &solid_layout,
+                sample_count,
+                PipelineSpec {
+                    fragment_entry,
+                    stencil_mode,
+                    additive: false,
+                    label: fragment_entry,
+                },
+            )
+        };
+        let legacy_depth_pipeline = legacy_pipeline("legacy_depth", StencilMode::LegacyDepth);
+        let legacy_color_pipeline = legacy_pipeline("legacy_color", StencilMode::LegacyColor);
         let slider_coverage_pipeline = create_scene_pipeline(
             device,
             &shader,
@@ -359,6 +396,8 @@ impl SceneRasterizer {
             sprite_pipeline,
             sprite_additive_pipeline,
             glyph_pipeline,
+            legacy_depth_pipeline,
+            legacy_color_pipeline,
             slider_coverage_pipeline,
             slider_color_pipeline,
             resolve_pipeline,
@@ -467,8 +506,24 @@ impl SceneRasterizer {
             // 同一 Queue 的写入与提交按序执行，上一帧读取结束后才会覆盖缓冲。
             queue.write_buffer(self.vertex_buffer.as_ref().unwrap(), 0, bytes);
         }
-        {
-            let (view, resolve_target, store) = if let Some(view) = &self.msaa_view {
+        // 每条 Legacy 滑条从空深度和模板开始, 中间 pass 保留未解析的 MSAA 样本.
+        let mut remaining = batches.as_slice();
+        let mut load = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
+        loop {
+            let end = remaining
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(_, batch)| batch.kind == BatchKind::LegacyDepth)
+                .map_or(remaining.len(), |(index, _)| index);
+            let (group, rest) = remaining.split_at(end);
+            let (view, resolve_target, store) = if !rest.is_empty() {
+                (
+                    self.msaa_view.as_ref().unwrap_or(&self.composite_view),
+                    None,
+                    wgpu::StoreOp::Store,
+                )
+            } else if let Some(view) = &self.msaa_view {
                 (view, Some(&self.composite_view), wgpu::StoreOp::Discard)
             } else {
                 (&self.composite_view, None, wgpu::StoreOp::Store)
@@ -477,17 +532,17 @@ impl SceneRasterizer {
                 view,
                 depth_slice: None,
                 resolve_target,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store,
-                },
+                ops: wgpu::Operations { load, store },
             })];
             let depth_stencil = Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.depth_stencil_view,
-                depth_ops: None,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
                 stencil_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0),
-                    store: wgpu::StoreOp::Store,
+                    store: wgpu::StoreOp::Discard,
                 }),
             });
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -498,7 +553,7 @@ impl SceneRasterizer {
             });
             if let Some(vertex_buffer) = &self.vertex_buffer {
                 pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-                for batch in batches {
+                for batch in group {
                     pass.set_scissor_rect(
                         batch.scissor[0],
                         batch.scissor[1],
@@ -555,6 +610,8 @@ impl SceneRasterizer {
                                 &[],
                             );
                         }
+                        BatchKind::LegacyDepth => pass.set_pipeline(&self.legacy_depth_pipeline),
+                        BatchKind::LegacyColor => pass.set_pipeline(&self.legacy_color_pipeline),
                         BatchKind::SliderBorderCoverage | BatchKind::SliderBodyCoverage => {
                             pass.set_pipeline(&self.slider_coverage_pipeline);
                         }
@@ -562,9 +619,14 @@ impl SceneRasterizer {
                             pass.set_pipeline(&self.slider_color_pipeline);
                         }
                     }
-                    pass.draw(batch.vertices, 0..1);
+                    pass.draw(batch.vertices.clone(), 0..1);
                 }
             }
+            if rest.is_empty() {
+                break;
+            }
+            remaining = rest;
+            load = wgpu::LoadOp::Load;
         }
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
@@ -742,19 +804,36 @@ fn create_scene_pipeline(
             0,
             wgpu::ColorWrites::ALL,
         ),
+        StencilMode::LegacyDepth => (
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Keep,
+            0,
+            wgpu::ColorWrites::empty(),
+        ),
         StencilMode::Coverage => (
             wgpu::CompareFunction::NotEqual,
             wgpu::StencilOperation::Replace,
             0xff,
             wgpu::ColorWrites::empty(),
         ),
-        StencilMode::Color => (
+        StencilMode::Color | StencilMode::LegacyColor => (
             wgpu::CompareFunction::Equal,
             wgpu::StencilOperation::IncrementClamp,
             0xff,
             wgpu::ColorWrites::ALL,
         ),
     };
+    let legacy = matches!(
+        stencil_mode,
+        StencilMode::LegacyDepth | StencilMode::LegacyColor
+    );
+    let mut buffer = GpuVertex::layout();
+    if legacy {
+        const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+            0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Float32
+        ];
+        buffer.attributes = &ATTRIBUTES;
+    }
     let stencil_face = wgpu::StencilFaceState {
         compare,
         fail_op: wgpu::StencilOperation::Keep,
@@ -766,15 +845,23 @@ fn create_scene_pipeline(
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("scene_vertex"),
+            entry_point: Some(if legacy {
+                "legacy_vertex"
+            } else {
+                "scene_vertex"
+            }),
             compilation_options: Default::default(),
-            buffers: &[GpuVertex::layout()],
+            buffers: &[buffer],
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Stencil8,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::Always),
+            format: wgpu::TextureFormat::Depth24PlusStencil8,
+            depth_write_enabled: Some(stencil_mode == StencilMode::LegacyDepth),
+            depth_compare: Some(match stencil_mode {
+                StencilMode::LegacyDepth => wgpu::CompareFunction::Less,
+                StencilMode::LegacyColor => wgpu::CompareFunction::Equal,
+                _ => wgpu::CompareFunction::Always,
+            }),
             stencil: wgpu::StencilState {
                 front: stencil_face,
                 back: stencil_face,
@@ -1093,8 +1180,31 @@ fn build_batches(
                 inner_thickness,
                 border,
                 body,
+                legacy,
             } => {
                 let clip = current_scissor(&clips, offset, target_width, target_height);
+                if *legacy {
+                    if *thickness > 0.0 && border[3] != 0 && clip[2] != 0 && clip[3] != 0 {
+                        let mesh = legacy_mesh(
+                            vertices,
+                            *thickness,
+                            *inner_thickness,
+                            *border,
+                            *body,
+                            offset,
+                            target_width,
+                            target_height,
+                        );
+                        push_slider_passes(
+                            &mut batches,
+                            clip,
+                            mesh,
+                            BatchKind::LegacyDepth,
+                            BatchKind::LegacyColor,
+                        );
+                    }
+                    continue;
+                }
                 push_slider_layer(
                     &mut batches,
                     clip,
@@ -1455,10 +1565,76 @@ fn push_slider_layer(
             ]);
         }
     }
+    push_slider_passes(batches, scissor, vertices, coverage_kind, color_kind);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn legacy_mesh(
+    points: &[[f32; 2]],
+    thickness: f32,
+    inner_thickness: f32,
+    border: Rgba,
+    body: Rgba,
+    offset: [f32; 2],
+    width: u32,
+    height: u32,
+) -> Vec<GpuVertex> {
+    // 复用颜色槽的 16 字节, Legacy 管线按两个 Unorm8x4 和内外径比读取.
+    let style = [
+        f32::from_ne_bytes(border),
+        f32::from_ne_bytes(body),
+        (inner_thickness / thickness).clamp(0.0, 1.0),
+        0.0,
+    ];
+    let radius = thickness * 0.5 * (64.0 / 59.0);
+    let mut vertices = Vec::with_capacity(points.len() * 12);
+    let mut emit = |corners: [[f32; 2]; 4], local: [[f32; 2]; 4]| {
+        let positions = corners.map(|point| position(point, offset, width, height));
+        vertices.extend([0, 1, 2, 0, 2, 3].map(|i| GpuVertex {
+            position: positions[i],
+            uv: local[i],
+            color: style,
+        }));
+    };
+    let mut previous: Option<[f32; 2]> = None;
+    for &[x, y] in points {
+        if let Some([px, py]) = previous {
+            let dx = x - px;
+            let dy = y - py;
+            let length = dx.hypot(dy);
+            if length <= 1e-4 {
+                continue;
+            }
+            let nx = -dy * radius / length;
+            let ny = dx * radius / length;
+            emit(
+                [
+                    [px + nx, py + ny],
+                    [x + nx, y + ny],
+                    [x - nx, y - ny],
+                    [px - nx, py - ny],
+                ],
+                [[1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [-1.0, 0.0]],
+            );
+        }
+        let local = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+        emit(local.map(|[u, v]| [x + radius * u, y + radius * v]), local);
+        previous = Some([x, y]);
+    }
+    vertices
+}
+
+fn push_slider_passes(
+    batches: &mut Vec<DrawBatch>,
+    scissor: [u32; 4],
+    vertices: Vec<GpuVertex>,
+    coverage_kind: BatchKind,
+    color_kind: BatchKind,
+) {
     if vertices.is_empty() {
         return;
     }
-    // 两遍模板绘制共用同一份几何与上传区间。
+    // 两遍绘制共用同一份几何与上传区间.
     let vertices = Arc::new(vertices);
     batches.push(DrawBatch {
         kind: coverage_kind,
@@ -1735,6 +1911,7 @@ mod tests {
         let scene = scene(vec![DrawCommand::SliderMesh {
             vertices: points,
             thickness: 12.0,
+            legacy: false,
             inner_thickness: 9.6,
             border: [0, 0, 0, 255],
             body: [255, 0, 0, 255],

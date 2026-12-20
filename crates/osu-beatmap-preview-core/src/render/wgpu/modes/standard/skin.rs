@@ -173,7 +173,11 @@ pub(crate) fn slider_colors(
         None => [color[0], color[1], color[2], alpha],
     };
     let body = if context.settings.traceable {
-        context.style.background_color
+        let mut background = context.style.background_color;
+        if skin.is_some() {
+            background[3] = ((background[3] as u16 * alpha as u16 + 127) / 255) as u8;
+        }
+        background
     } else if let Some(track) = skin.and_then(|skin| skin.config.colours.slider_track_override) {
         [
             track[0],
