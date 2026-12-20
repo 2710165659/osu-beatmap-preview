@@ -81,7 +81,7 @@ fn draw_cursor(
     visuals.cursor.draw(
         image,
         time,
-        context.frame_layout.scale,
+        context.cursor_scale(),
         position,
         |image, sprite, x, y| {
             image.shared_sprite(
