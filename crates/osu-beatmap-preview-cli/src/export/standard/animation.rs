@@ -114,7 +114,7 @@ fn render_standard_segment_gif(
             build_visible_indexes_by_snapshot(
                 &context.hit_objects,
                 snapshot_times,
-                context.settings.preempt_ms,
+                &context.settings,
             )
         })
         .collect();

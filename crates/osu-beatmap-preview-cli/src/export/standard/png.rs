@@ -111,7 +111,7 @@ pub(super) fn render_grid(
         let visible_groups = build_visible_indexes_by_snapshot(
             &context.hit_objects,
             &snapshot_times,
-            context.settings.preempt_ms,
+            &context.settings,
         );
         let unit_height = context.frame_layout.frame_height
             + standard_png_sizing.INFO_MARGIN_TOP
