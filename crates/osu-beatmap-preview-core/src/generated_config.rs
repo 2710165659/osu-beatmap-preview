@@ -14,6 +14,7 @@ pub struct RenderStandardPngStructureConfig {
 pub struct RenderStandardPngStyleConfig {
     pub SHOW_CURSOR: bool,
     pub CURSOR_SCALE: f64,
+    pub POST_HIT_FADE_MS: i64,
     pub MS_PER_IMAGE: i64,
     pub SLIDER_BODY_SUPERSAMPLE: i64,
 }
@@ -41,6 +42,7 @@ pub struct RenderStandardGifStructureConfig {
 pub struct RenderStandardGifStyleConfig {
     pub SHOW_CURSOR: bool,
     pub CURSOR_SCALE: f64,
+    pub POST_HIT_FADE_MS: i64,
     pub DURATION_MS: i64,
     pub FPS: i64,
     pub SLIDER_BODY_SUPERSAMPLE: i64,
@@ -61,6 +63,7 @@ pub struct RenderStandardGifConfig {
 pub struct RenderStandardMp4StyleConfig {
     pub SHOW_CURSOR: bool,
     pub CURSOR_SCALE: f64,
+    pub POST_HIT_FADE_MS: i64,
     pub FPS: i64,
     pub ENABLE_HITSOUND: bool,
     pub ENABLE_BEATMAP_HITSOUND: bool,

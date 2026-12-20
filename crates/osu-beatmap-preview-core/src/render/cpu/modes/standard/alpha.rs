@@ -12,6 +12,12 @@ pub fn object_alpha(
 ) -> f64 {
     if settings.hidden && !settings.traceable && !settings.hidden_only_approach {
         hidden_object_alpha(start_time, end_time, snapshot_time, settings)
+    } else if start_time == end_time && snapshot_time >= start_time {
+        let duration = settings.post_hit_fade_ms;
+        if duration <= 0 {
+            return 0.0;
+        }
+        (1.0 - (snapshot_time - start_time) as f64 / duration as f64).max(0.0)
     } else {
         normal_object_alpha(start_time, end_time, snapshot_time, settings)
     }
@@ -138,25 +144,12 @@ pub fn slider_head_alpha(
     if snaked_start > 0.001 || snaked_end <= 0.001 {
         return 0.0;
     }
-    if snapshot_time < hit_object.start_time {
-        return object_alpha(
-            hit_object.start_time,
-            hit_object.start_time,
-            snapshot_time,
-            settings,
-        );
-    }
-    if settings.hidden && !settings.traceable && !settings.hidden_only_approach {
-        return 0.0;
-    }
-    if snapshot_time
-        <= hit_object.start_time + crate::render::cpu::modes::standard::constants::POST_HIT_FADE_MS
-    {
-        return 1.0
-            - (snapshot_time - hit_object.start_time) as f64
-                / crate::render::cpu::modes::standard::constants::POST_HIT_FADE_MS as f64;
-    }
-    0.0
+    object_alpha(
+        hit_object.start_time,
+        hit_object.start_time,
+        snapshot_time,
+        settings,
+    )
 }
 
 /// 计算单个 SliderTick 的生命周期透明度。
@@ -226,6 +219,7 @@ mod tests {
             object_scale: 1.0,
             preempt_ms: 800,
             fade_in_ms: 400.0,
+            post_hit_fade_ms: 120,
             hidden,
             hidden_only_approach: false,
             traceable,

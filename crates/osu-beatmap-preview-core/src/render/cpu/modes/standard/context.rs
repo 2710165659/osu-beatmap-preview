@@ -73,6 +73,7 @@ pub struct RenderSettings {
     pub object_scale: f64,
     pub preempt_ms: i64,
     pub fade_in_ms: f64,
+    pub post_hit_fade_ms: i64,
     pub hidden: bool,
     pub hidden_only_approach: bool,
     pub traceable: bool,
@@ -313,6 +314,7 @@ pub fn build_render_settings(beatmap: &Beatmap, mods: Option<&ModSettings>) -> R
         object_scale: scale,
         preempt_ms,
         fade_in_ms,
+        post_hit_fade_ms: super::constants::POST_HIT_FADE_MS,
         hidden,
         hidden_only_approach: false,
         traceable,
@@ -450,7 +452,15 @@ fn build_context(
     stack: bool,
 ) -> RenderContext {
     let skin = load_skin(beatmap);
-    let settings = build_render_settings(beatmap, mods);
+    let mut settings = build_render_settings(beatmap, mods);
+    let config = crate::config::current();
+    let standard = &config.render.standard;
+    settings.post_hit_fade_ms = match output_format {
+        crate::render::geometry::OutputFormat::Png => standard.png.style.POST_HIT_FADE_MS,
+        crate::render::geometry::OutputFormat::Gif => standard.gif.style.POST_HIT_FADE_MS,
+        crate::render::geometry::OutputFormat::Mp4 => standard.mp4.style.POST_HIT_FADE_MS,
+    }
+    .max(0);
     let style = crate::render::shared::standard::style::StandardRenderStyle::current(output_format);
     if stack {
         super::stacking::apply_stacking(
@@ -727,18 +737,18 @@ pub fn gif_frame_origin(segment_index: usize) -> (i64, i64) {
 pub fn build_visible_indexes_by_snapshot(
     hit_objects: &[StandardHitObject],
     snapshot_times: &[i64],
-    preempt_ms: i64,
+    settings: &RenderSettings,
 ) -> Vec<Vec<usize>> {
     let mut visible_starts: Vec<(i64, usize)> = hit_objects
         .iter()
         .enumerate()
-        .map(|(i, o)| (o.start_time - preempt_ms, i))
+        .map(|(i, o)| (o.start_time - settings.preempt_ms, i))
         .collect();
     visible_starts.sort_unstable();
     let mut visible_ends: Vec<(i64, usize)> = hit_objects
         .iter()
         .enumerate()
-        .map(|(i, o)| (visible_end_time(o), i))
+        .map(|(i, o)| (visible_end_time(o, settings), i))
         .collect();
     visible_ends.sort_unstable();
 
@@ -772,11 +782,15 @@ pub struct VisibleIndexCache {
 }
 
 impl VisibleIndexCache {
-    pub fn new(hit_objects: &[StandardHitObject], preempt_ms: i64) -> Self {
+    pub fn new(hit_objects: &[StandardHitObject], settings: &RenderSettings) -> Self {
         Self {
             visibility: crate::render::shared::standard::visibility::ObjectVisibility::new(
                 hit_objects.iter().enumerate().map(|(id, object)| {
-                    (object.start_time - preempt_ms, visible_end_time(object), id)
+                    (
+                        object.start_time - settings.preempt_ms,
+                        visible_end_time(object, settings),
+                        id,
+                    )
                 }),
             ),
         }
@@ -787,7 +801,7 @@ impl VisibleIndexCache {
     }
 }
 
-pub fn visible_end_time(hit_object: &StandardHitObject) -> i64 {
+pub fn visible_end_time(hit_object: &StandardHitObject, settings: &RenderSettings) -> i64 {
     if hit_object.hit_type & 2 != 0 {
         return hit_object.end_time
             + crate::render::cpu::modes::standard::constants::SLIDER_FADE_OUT_MS;
@@ -796,7 +810,9 @@ pub fn visible_end_time(hit_object: &StandardHitObject) -> i64 {
         return hit_object.end_time
             + crate::render::cpu::modes::standard::constants::SPINNER_FADE_OUT_MS;
     }
-    hit_object.start_time + crate::render::cpu::modes::standard::constants::POST_HIT_FADE_MS
+    hit_object
+        .start_time
+        .saturating_add(settings.post_hit_fade_ms)
 }
 
 // ——— 坐标变换 ———
@@ -932,6 +948,7 @@ mod tests {
             object_scale: 0.5,
             preempt_ms: 1200,
             fade_in_ms: 400.0,
+            post_hit_fade_ms: 120,
             hidden: false,
             hidden_only_approach: false,
             traceable: false,

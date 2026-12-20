@@ -15,6 +15,7 @@ render:
       style:
         SHOW_CURSOR: false # 是否显示自动光标
         CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        POST_HIT_FADE_MS: 120 # 圆圈和滑条头命中后的淡出时长, 0 表示立即消失
         MS_PER_IMAGE: 400 # 同一行相邻图片之间的时间间隔，单位毫秒
         SLIDER_BODY_SUPERSAMPLE: 2 # 滑条本体的超采样倍数，越大越平滑但渲染越慢
     gif:
@@ -25,6 +26,7 @@ render:
       style:
         SHOW_CURSOR: false # 是否显示自动光标
         CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        POST_HIT_FADE_MS: 120 # 圆圈和滑条头命中后的淡出时长, 0 表示立即消失
         DURATION_MS: 5000 # 每个游玩区域覆盖的谱面时长
         FPS: 15 # GIF 帧率
         SLIDER_BODY_SUPERSAMPLE: 2 # 滑条本体的超采样倍数
@@ -33,6 +35,7 @@ render:
       style:
         SHOW_CURSOR: false # 是否显示自动光标
         CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        POST_HIT_FADE_MS: 120 # 圆圈和滑条头命中后的淡出时长, 0 表示立即消失
         FPS: 15 # MP4 帧率
         ENABLE_BACKGROUND_IMAGE: true # 是否启用谱面背景图
         ENABLE_BACKGROUND_VIDEO: false # 是否启用谱面背景视频
