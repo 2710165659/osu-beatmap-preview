@@ -65,7 +65,7 @@ pub fn render_frame(
             let cursor = cache.get(context);
             cursor.visit_trail(
                 snapshot_time,
-                context.frame_layout.scale,
+                context.cursor_scale(),
                 |from, to, width, alpha| {
                     frame.draw_line(
                         from[0],

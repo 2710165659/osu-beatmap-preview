@@ -200,9 +200,14 @@ pub struct RenderContext {
     /// 外部加载的 osu! 皮肤, 为 None 时保持默认程序化渲染.
     pub custom_skin: Option<Arc<crate::skin::Skin>>,
     pub show_cursor: bool,
+    cursor_scale: f64,
 }
 
 impl RenderContext {
+    pub(crate) fn cursor_scale(&self) -> f64 {
+        self.frame_layout.scale * self.cursor_scale
+    }
+
     pub fn slider_body_widths(&self, legacy: bool) -> (f64, f64) {
         use super::constants::{ARGON_SLIDER_BORDER_PORTION, ARGON_SLIDER_WIDTH_RATIO};
 
@@ -538,6 +543,7 @@ fn build_context(
             .then(super::autoplay::AutoplayCache::new),
         custom_skin: None,
         show_cursor: style.show_cursor,
+        cursor_scale: style.cursor_scale,
     }
 }
 

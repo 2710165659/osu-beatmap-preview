@@ -9,6 +9,7 @@ pub struct StandardRenderStyle {
     pub background_color: [u8; 4],
     pub slider_supersample: i64,
     pub show_cursor: bool,
+    pub cursor_scale: f64,
 }
 
 impl StandardRenderStyle {
@@ -34,6 +35,11 @@ impl StandardRenderStyle {
                 OutputFormat::Png => standard.png.style.SHOW_CURSOR,
                 OutputFormat::Gif => standard.gif.style.SHOW_CURSOR,
                 OutputFormat::Mp4 => standard.mp4.style.SHOW_CURSOR,
+            },
+            cursor_scale: match format {
+                OutputFormat::Png => standard.png.style.CURSOR_SCALE,
+                OutputFormat::Gif => standard.gif.style.CURSOR_SCALE,
+                OutputFormat::Mp4 => standard.mp4.style.CURSOR_SCALE,
             },
         }
     }

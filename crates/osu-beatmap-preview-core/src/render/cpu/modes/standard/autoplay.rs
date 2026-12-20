@@ -74,7 +74,7 @@ impl AutoplayCursor {
             frames,
             presses: Vec::new(),
             animations: Vec::new(),
-            sprites: cursor_sprites(context.frame_layout.scale),
+            sprites: cursor_sprites(context.cursor_scale()),
             rate: context.spinner_rate,
         };
         let mut held = false;
@@ -105,7 +105,7 @@ impl AutoplayCursor {
             animations: Vec::new(),
             // 外环缩放量化为 0.01，CPU/WGPU 共用精灵，避免逐帧重采样。
             sprites: if context.show_cursor {
-                cursor_sprites(scale)
+                cursor_sprites(context.cursor_scale())
             } else {
                 Vec::new()
             },
