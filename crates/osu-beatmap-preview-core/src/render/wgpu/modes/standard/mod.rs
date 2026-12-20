@@ -128,11 +128,11 @@ fn source_from_context(
     #[cfg(feature = "replay")]
     let visible_cache = replay
         .is_none()
-        .then(|| VisibleIndexCache::new(&context.hit_objects, context.settings.preempt_ms));
+        .then(|| VisibleIndexCache::new(&context.hit_objects, &context.settings));
     #[cfg(not(feature = "replay"))]
     let visible_cache = Some(VisibleIndexCache::new(
         &context.hit_objects,
-        context.settings.preempt_ms,
+        &context.settings,
     ));
     Ok(RealtimeFrameSource::new_with_skin(
         GameMode::Standard,
