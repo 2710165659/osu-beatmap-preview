@@ -180,6 +180,7 @@ impl FrameBackend for CpuRasterizer {
                     inner_thickness,
                     border,
                     body,
+                    ..
                 } => {
                     for points in vertices.windows(2) {
                         target.draw_line(
