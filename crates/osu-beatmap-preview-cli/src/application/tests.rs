@@ -128,7 +128,7 @@ fn default_png_and_gif_use_only_local_osu_or_download_osu_without_opening_archiv
 }
 
 #[test]
-fn local_default_png_and_gif_load_do_not_require_audio_or_official_credentials() {
+fn local_png_and_gif_load_without_audio_with_or_without_beatmap_skin() {
     for format in [None, Some("png"), Some("gif")] {
         let fixture = Fixture::new();
         let mut request = fixture.request(true, false);
@@ -155,6 +155,12 @@ fn local_default_png_and_gif_load_do_not_require_audio_or_official_credentials()
         let source = load(&request, &fixture.directory, &deadline).unwrap();
         assert!(source.osz_path.is_none());
         assert!(source.beatmap.general.get("AudioFilename").is_none());
+
+        let archive = root.join("replay-standard.osz");
+        request.skin.beatmap_override = true;
+        request.source.osz_file = Some(archive.to_string_lossy().into_owned());
+        let skinned = load(&request, &fixture.directory, &deadline).unwrap();
+        assert_eq!(skinned.osz_path, Some(archive));
     }
 }
 
