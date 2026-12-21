@@ -1,6 +1,7 @@
 //! osu!taiko GIF 宫格预览与 GIF、视频共用的单画面动画绘制。
 
 use crate::render::cpu::modes::taiko::constants as taiko_constants;
+use crate::render::shared::taiko::beat::{BeatTimeline, TaikoFrame};
 
 use crate::domain::errors::{PreviewError, Result};
 use crate::domain::models::{Beatmap, TaikoHitObject, TimingPoint};
@@ -220,9 +221,9 @@ fn prepare_taiko_segment_gif_frames(
         effective_overall_difficulty(beatmap, mods),
         mods,
     );
-    let flashlight = mods
-        .is_some_and(|mods| mods.flashlight)
-        .then(|| taiko_visibility_timeline(&hit_objects, &beatmap.break_periods));
+    let flashlight = mods.is_some_and(|mods| mods.flashlight);
+    let timeline = taiko_visibility_timeline(&hit_objects, &beatmap.break_periods);
+    let beats = BeatTimeline::new(&beatmap.timing_points);
     let prepared_measure_lines = prepare_measure_lines(
         &hit_objects,
         &timing_points,
@@ -294,13 +295,14 @@ fn prepare_taiko_segment_gif_frames(
             let snapshot_time = snapshot_times[frame_index];
             let mut frame = static_bg.clone();
             TAIKO_GIF_CACHE.with(|cache| {
+                let effects = autoplay.frame(&beats, &timeline, snapshot_time);
                 draw_hit_objects_with_skin(
                     &mut frame,
                     &prepared_hit_objects,
                     &prepared_measure_lines,
                     &layout,
                     0,
-                    snapshot_time,
+                    effects,
                     &mut cache.borrow_mut(),
                     skin.as_ref(),
                 );
@@ -308,13 +310,13 @@ fn prepare_taiko_segment_gif_frames(
                     &mut frame,
                     &layout,
                     0,
-                    snapshot_time,
+                    effects,
                     &mut cache.borrow_mut(),
                     skin.as_ref(),
                 );
             });
-            if let Some(timeline) = &flashlight {
-                taiko_flashlight(timeline, snapshot_time, &layout, 0).apply(
+            if flashlight {
+                taiko_flashlight(&timeline, snapshot_time, &layout, 0).apply(
                     &mut frame,
                     crate::render::geometry::PixelRect {
                         x: 0,
@@ -770,7 +772,7 @@ pub fn draw_hit_objects(
         measure_lines,
         layout,
         row_index,
-        snapshot_time,
+        TaikoFrame::still(snapshot_time),
         cache,
         None,
     );
@@ -783,10 +785,14 @@ pub fn draw_hit_objects_with_skin(
     measure_lines: &[PreparedAnimationPoint],
     layout: &AnimationLayout,
     row_index: i64,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     cache: &mut RenderCache,
     skin: Option<&std::sync::Arc<crate::skin::Skin>>,
 ) {
+    let snapshot_time = frame.time;
+    if let Some(skin) = skin {
+        super::skin::draw_track_effects(image, layout, skin, frame);
+    }
     let left_bound = judgement_line_x(layout);
     let right_bound = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
 
@@ -810,7 +816,7 @@ pub fn draw_hit_objects_with_skin(
             hit_object,
             layout,
             row_index,
-            snapshot_time,
+            frame,
             cache,
             None,
         );
@@ -937,7 +943,7 @@ pub(crate) fn draw_hit_object(
         hit_object,
         layout,
         row_index,
-        snapshot_time,
+        TaikoFrame::still(snapshot_time),
         cache,
         None,
     );
@@ -948,10 +954,11 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
     row_index: i64,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     cache: &mut RenderCache,
     replay_state: Option<&TaikoReplayDrawState<'_, T>>,
 ) {
+    let snapshot_time = frame.time;
     let base = &hit_object.hit_object;
     if base.hit_type & DRUMROLL_FLAG != 0 {
         let ended = snapshot_time >= base.end_time;
@@ -968,7 +975,7 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
             return;
         }
         if let Some(skin) = target.skin().cloned() {
-            if super::skin::draw_drumroll(target, hit_object, layout, snapshot_time, &skin) {
+            if super::skin::draw_drumroll(target, hit_object, layout, frame, &skin) {
                 return;
             }
         }
@@ -993,7 +1000,7 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
             &visible,
             layout,
             row_index,
-            snapshot_time,
+            frame,
             cache,
             replay_state,
         );
@@ -1107,7 +1114,7 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
             hit_object,
             layout,
             row_index,
-            snapshot_time,
+            frame,
             cache,
             is_big_roll,
             crate::render::cpu::modes::taiko::constants::ROLL_COLOR,
@@ -1121,7 +1128,7 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
         hit_object,
         layout,
         row_index,
-        snapshot_time,
+        frame,
         cache,
         replay_state,
     );
@@ -1306,10 +1313,11 @@ fn draw_circle_object<T: TaikoReplayHitResult>(
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
     row_index: i64,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     cache: &mut RenderCache,
     replay_state: Option<&TaikoReplayDrawState<'_, T>>,
 ) {
+    let snapshot_time = frame.time;
     let base = &hit_object.hit_object;
     let center_x = object_x(
         base.start_time as f64,
@@ -1363,11 +1371,15 @@ fn draw_circle_object<T: TaikoReplayHitResult>(
             if super::skin::draw_note_sprite(
                 target,
                 &skin,
-                is_strong,
-                color,
-                [center_x as f32, center_y as f32],
-                diameter as f32,
-                alpha,
+                super::skin::NoteSprite {
+                    strong: is_strong,
+                    color,
+                    position: [center_x as f32, center_y as f32],
+                    diameter: diameter as f32,
+                    alpha,
+                },
+                frame,
+                base.start_time as f64,
             ) {
                 return;
             }
@@ -1385,6 +1397,30 @@ fn draw_circle_object<T: TaikoReplayHitResult>(
             pyround(center_y as f64 - diameter as f64 / 2.0),
             alpha,
         );
+        if judged.is_none() {
+            draw_note_flash(
+                target,
+                cache,
+                center_x,
+                center_y,
+                diameter,
+                frame.default_flash * alpha,
+            );
+        }
+    }
+}
+
+fn draw_note_flash(
+    target: &mut impl OverlayCanvas,
+    cache: &mut RenderCache,
+    x: i64,
+    y: i64,
+    diameter: i64,
+    alpha: f64,
+) {
+    if alpha > 0.0 {
+        let flash = super::notes::cached_flash(cache, diameter);
+        target.additive_transformed(flash, [x as f64, y as f64], 1.0, 0.0, alpha);
     }
 }
 
@@ -1406,7 +1442,7 @@ fn draw_span_object(
         hit_object,
         layout,
         row_index,
-        snapshot_time,
+        TaikoFrame::still(snapshot_time),
         cache,
         use_large_geometry,
         span_color,
@@ -1421,13 +1457,14 @@ fn draw_span_object_state<T: TaikoReplayHitResult>(
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
     row_index: i64,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     cache: &mut RenderCache,
     use_large_geometry: bool,
     span_color: [u8; 3],
     draw_swell_marker: bool,
     replay_state: Option<&TaikoReplayDrawState<'_, T>>,
 ) {
+    let snapshot_time = frame.time;
     let end_time = hit_object.hit_object.end_time;
     if replay_state.is_some() && snapshot_time >= end_time {
         let alpha = (1.0 - (snapshot_time - end_time) as f64 / 100.0).clamp(0.0, 1.0);
@@ -1466,7 +1503,7 @@ fn draw_span_object_state<T: TaikoReplayHitResult>(
             hit_object,
             &local_layout,
             row_index,
-            snapshot_time,
+            frame,
             cache,
             use_large_geometry,
             span_color,
@@ -1481,7 +1518,7 @@ fn draw_span_object_state<T: TaikoReplayHitResult>(
             hit_object,
             layout,
             row_index,
-            snapshot_time,
+            frame,
             cache,
             use_large_geometry,
             span_color,
@@ -1498,7 +1535,7 @@ fn draw_span_object_inner<T: TaikoReplayHitResult>(
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
     row_index: i64,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     cache: &mut RenderCache,
     use_large_geometry: bool,
     span_color: [u8; 3],
@@ -1506,6 +1543,7 @@ fn draw_span_object_inner<T: TaikoReplayHitResult>(
     replay_state: Option<&TaikoReplayDrawState<'_, T>>,
     draw_after_end: bool,
 ) {
+    let snapshot_time = frame.time;
     let base = &hit_object.hit_object;
     // 只有尾巴随时间缩短；到结束时整条物件（包括圆头）一次性消失。
     if snapshot_time >= base.end_time && !draw_after_end {
@@ -1589,6 +1627,16 @@ fn draw_span_object_inner<T: TaikoReplayHitResult>(
         0,
         clip_right,
     );
+    if !draw_after_end {
+        draw_note_flash(
+            target,
+            cache,
+            start_x,
+            center_y,
+            head_diameter,
+            frame.default_flash,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

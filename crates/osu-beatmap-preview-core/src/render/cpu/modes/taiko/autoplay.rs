@@ -7,6 +7,8 @@ use super::constants::*;
 use super::notes::{cached_note_disc, cached_note_disc_arc, RenderCache};
 use crate::render::canvas::Img;
 use crate::render::scene::FrameSceneBuilder;
+use crate::render::shared::taiko::beat::{BeatTimeline, TaikoFrame};
+use crate::render::visibility::VisibilityTimeline;
 use std::sync::Arc;
 
 fn hit_flight_offset(age: f64, row_height: i64) -> f64 {
@@ -33,6 +35,7 @@ struct Hit {
 
 #[derive(Clone, Copy)]
 struct ActiveFlyingHit {
+    source_time: f64,
     cx: i64,
     cy: f64,
     y: i64,
@@ -236,27 +239,47 @@ impl Autoplay {
         }
     }
 
+    pub fn frame<'a>(
+        &self,
+        beats: &'a BeatTimeline,
+        timeline: &VisibilityTimeline,
+        time: i64,
+    ) -> TaikoFrame<'a> {
+        let end = self.hits.partition_point(|hit| hit.time <= time as f64);
+        beats.frame(
+            time,
+            timeline.combo_at(time),
+            self.hits[..end].last().map(|hit| hit.time),
+        )
+    }
+
     pub fn draw_with_skin(
         &self,
         image: &mut Img,
         layout: &AnimationLayout,
         row: i64,
-        time: i64,
+        frame: TaikoFrame<'_>,
         cache: &mut RenderCache,
         skin: Option<&Arc<crate::skin::Skin>>,
     ) {
+        let time = frame.time;
         let Some(skin) = skin else {
             self.draw(image, layout, row, time, cache);
             return;
         };
         let mut target = crate::render::shared::draw::SkinnedImg::new(image, Some(skin), time);
-        self.draw_to_canvas(&mut target, layout, time, cache);
+        self.draw_to_canvas(&mut target, layout, frame, cache);
     }
 
-    pub fn draw_scene(&self, scene: &mut FrameSceneBuilder, layout: &AnimationLayout, time: i64) {
+    pub fn draw_scene(
+        &self,
+        scene: &mut FrameSceneBuilder,
+        layout: &AnimationLayout,
+        frame: TaikoFrame<'_>,
+    ) {
         AUTOPLAY_CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
-            self.draw_to_canvas(scene, layout, time, &mut cache);
+            self.draw_to_canvas(scene, layout, frame, &mut cache);
         });
     }
 
@@ -264,9 +287,10 @@ impl Autoplay {
         &self,
         target: &mut impl crate::render::shared::draw::OverlayCanvas,
         layout: &AnimationLayout,
-        time: i64,
+        frame: TaikoFrame<'_>,
         cache: &mut RenderCache,
     ) {
+        let time = frame.time;
         let Some(skin) = target.skin().cloned() else {
             for (sprite, (x, y), alpha) in self.sprites(layout, 0, time, cache) {
                 target.sprite_opacity(&Arc::new(sprite), x, y, alpha);
@@ -281,11 +305,15 @@ impl Autoplay {
             if super::skin::draw_note_sprite(
                 target,
                 &skin,
-                hit.strong,
-                hit.color,
-                [hit.cx as f32, hit.cy as f32],
-                hit.diameter as f32,
-                hit.alpha,
+                super::skin::NoteSprite {
+                    strong: hit.strong,
+                    color: hit.color,
+                    position: [hit.cx as f32, hit.cy as f32],
+                    diameter: hit.diameter as f32,
+                    alpha: hit.alpha,
+                },
+                frame,
+                hit.source_time,
             ) {
                 return;
             }
@@ -366,6 +394,7 @@ impl Autoplay {
                 continue;
             }
             draw(ActiveFlyingHit {
+                source_time: hit.source_time,
                 cx,
                 cy,
                 y,
@@ -494,7 +523,7 @@ mod tests {
                     layout.image_height as u32,
                     1040,
                 );
-                autoplay.draw_scene(&mut scene, &layout, 1040);
+                autoplay.draw_scene(&mut scene, &layout, TaikoFrame::still(1040));
                 assert_eq!(scene.finish().commands.len(), sprites.len());
             }
         }
@@ -691,7 +720,7 @@ mod tests {
                                 draw_row_background(&mut image, &layout, 0);
                                 autoplay.draw(&mut image, &layout, 0, 1040, &mut cache);
                                 let mut builder = FrameSceneBuilder::new(image.w, image.h, 1040);
-                                autoplay.draw_scene(&mut builder, &layout, 1040);
+                                autoplay.draw_scene(&mut builder, &layout, TaikoFrame::still(1040));
                                 let scene = builder.finish();
                                 assert_eq!(scene.commands.len(), if strong { 2 } else { 1 });
                                 for command in scene.commands.iter() {

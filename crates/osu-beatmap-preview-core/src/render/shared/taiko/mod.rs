@@ -1,3 +1,6 @@
-//! Taiko 回放的共享布局、状态表现与动画。
+//! Taiko 的节拍动画和回放绘制。
+pub mod beat;
+#[cfg(feature = "replay")]
 mod feedback;
+#[cfg(feature = "replay")]
 pub mod replay;

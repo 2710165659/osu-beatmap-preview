@@ -5,6 +5,7 @@
 //! 时间范围由 `--time-points` 和 `--duration-time` 控制。
 
 use osu_beatmap_preview_core::render::cpu::modes::taiko::constants as taiko_constants;
+use osu_beatmap_preview_core::render::shared::taiko::beat::BeatTimeline;
 
 use crate::export::canvas::Img;
 use crate::media::audio::AudioSourceJob;
@@ -77,9 +78,9 @@ pub(crate) fn render_taiko_video(
         effective_overall_difficulty(beatmap, mods),
         mods,
     );
-    let flashlight = mods
-        .is_some_and(|mods| mods.flashlight)
-        .then(|| taiko_visibility_timeline(&hit_objects, &beatmap.break_periods));
+    let flashlight = mods.is_some_and(|mods| mods.flashlight);
+    let timeline = taiko_visibility_timeline(&hit_objects, &beatmap.break_periods);
+    let beats = BeatTimeline::new(&beatmap.timing_points);
     let prepared_measure_lines = prepare_measure_lines(
         &hit_objects,
         &timing_points,
@@ -133,13 +134,14 @@ pub(crate) fn render_taiko_video(
         let snapshot_time = frame_time_ms(start, frame_index, speed, fps);
         let mut canvas = static_bg.clone();
         TAIKO_VIDEO_CACHE.with(|cache| {
+            let effects = autoplay.frame(&beats, &timeline, snapshot_time);
             draw_hit_objects_with_skin(
                 &mut canvas,
                 &prepared_hit_objects,
                 &prepared_measure_lines,
                 &layout,
                 0,
-                snapshot_time,
+                effects,
                 &mut cache.borrow_mut(),
                 skin.as_ref(),
             );
@@ -147,13 +149,13 @@ pub(crate) fn render_taiko_video(
                 &mut canvas,
                 &layout,
                 0,
-                snapshot_time,
+                effects,
                 &mut cache.borrow_mut(),
                 skin.as_ref(),
             );
         });
-        if let Some(timeline) = &flashlight {
-            taiko_flashlight(timeline, snapshot_time, &layout, 0).apply(
+        if flashlight {
+            taiko_flashlight(&timeline, snapshot_time, &layout, 0).apply(
                 &mut canvas,
                 crate::export::geometry::PixelRect {
                     x: 0,
