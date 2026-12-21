@@ -14,11 +14,13 @@ use crate::domain::timeout::RequestDeadline;
 use crate::render::canvas::{Img, Rgba};
 use crate::render::cpu::AnimationFrames;
 use crate::render::shared::draw::SkinnedImg;
+use crate::render::shared::mania::notes::NoteColors;
 use crate::render::text::{draw_text, render_text_sprite, text_size};
 use crate::render::visibility::{Flashlight, FlashlightKind, ManiaHidden, VisibilityTimeline};
 use crate::render::wgpu::modes::mania::layout::{LaneActivity, ManiaResolvedSkin};
 use crate::render::wgpu::modes::mania::skin::{
     draw_barlines, draw_keys, draw_lighting_effects, draw_note_scene, draw_stage_background,
+    draw_stage_foreground,
 };
 use crate::skin::Skin;
 
@@ -553,24 +555,25 @@ impl ManiaFrameRenderer {
                     continue;
                 }
                 let lane = (obj.lane.max(0) as usize).min(self.layout.column_widths.len() - 1);
-                let y_start = resolved.y_at(
-                    self.pos_start[idx].max(snapshot_pos),
-                    snapshot_pos,
-                    self.pixels_per_scroll_unit,
-                );
-                let y_end =
-                    resolved.y_at(self.pos_end[idx], snapshot_pos, self.pixels_per_scroll_unit);
+                let start = self.pos_start[idx];
                 draw_note_scene(
                     &mut skinned,
                     ext,
                     resolved,
                     lane,
-                    obj.is_long_note,
-                    y_start,
-                    y_end,
-                    [255; 4],
-                    self.palette[lane.min(self.palette.len() - 1)],
-                    self.hold_colors[lane.min(self.hold_colors.len() - 1)],
+                    obj,
+                    resolved.note_position(
+                        start,
+                        start.max(snapshot_pos),
+                        self.pos_end[idx],
+                        snapshot_pos,
+                        self.pixels_per_scroll_unit,
+                    ),
+                    NoteColors {
+                        tint: [255; 4],
+                        head: self.palette[lane],
+                        body: self.hold_colors[lane],
+                    },
                     note_cover.as_ref(),
                     t,
                 );
@@ -585,6 +588,7 @@ impl ManiaFrameRenderer {
                     false,
                 );
             }
+            draw_stage_foreground(&mut skinned, ext, resolved);
             let drawn_lighting = self
                 .activity
                 .as_ref()
@@ -1627,7 +1631,10 @@ mod tests {
         for fade_in in [false, true] {
             let mut covered = notes.clone();
             mania_note_cover(&timeline, 900, &layout, fade_in).apply(&mut covered, layout.content);
-            assert_eq!(covered.get(x, head_y as u32)[3], if fade_in { 255 } else { 0 });
+            assert_eq!(
+                covered.get(x, head_y as u32)[3],
+                if fade_in { 255 } else { 0 }
+            );
             if fade_in {
                 assert!((1..255).contains(&covered.get(x, upper_y as u32)[3]));
             } else {
@@ -1884,8 +1891,9 @@ mod tests {
                 single_config.render.mania.gif.structure.IMAGES_PER_ROW = 1;
                 let (width, height) = gif_unit_size(&layout, true);
                 for (index, time) in times.into_iter().enumerate() {
-                    let single =
-                        with_config(Arc::new(single_config.clone()), || render(vec![time], &settings));
+                    let single = with_config(Arc::new(single_config.clone()), || {
+                        render(vec![time], &settings)
+                    });
                     let (x, y) = gif_frame_origin(index, &layout, true);
                     let (single_x, single_y) = with_config(Arc::new(single_config.clone()), || {
                         gif_frame_origin(0, &layout, true)

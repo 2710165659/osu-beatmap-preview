@@ -263,7 +263,27 @@ impl FrameSceneBuilder {
         let clip = self.skin_clip().intersect(clip);
         if !sprite.transparent && super::skin::visible(&spec, clip) {
             self.push_clip(clip);
-            self.transformed_sprite(Arc::clone(&sprite.image), spec);
+            if let Some(strips) = &sprite.strips {
+                // 只有 Mania 主体允许超高贴图。按原图坐标分片，保留反向滚动时的有符号高度。
+                let image = &sprite.image;
+                let scale = spec.size[1] / image.h as f32;
+                let start = spec.position[1] - spec.origin[1] * spec.size[1];
+                for (index, strip) in strips.iter().enumerate() {
+                    let y = index as u32 * crate::skin::STRIP_HEIGHT;
+                    let end = (y + crate::skin::STRIP_HEIGHT).min(image.h);
+                    let mut part = spec;
+                    part.origin[1] = 0.0;
+                    part.position[1] = start + y as f32 * scale;
+                    part.size[1] = (end - y) as f32 * scale;
+                    if super::skin::visible(&part, clip) {
+                        let texture =
+                            strip.get_or_init(|| Arc::new(image.crop(0, y, image.w, end)));
+                        self.transformed_sprite(Arc::clone(texture), part);
+                    }
+                }
+            } else {
+                self.transformed_sprite(Arc::clone(&sprite.image), spec);
+            }
             self.pop_clip();
         }
     }

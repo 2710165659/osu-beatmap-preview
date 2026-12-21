@@ -6,11 +6,10 @@ use crate::render::canvas::Rgba;
 use crate::render::geometry::scale_px;
 use crate::render::scene::{SceneRect, SpriteSpec};
 use crate::render::shared::draw::OverlayCanvas;
+use crate::render::shared::mania::notes::{NoteColors, NoteParts, NotePosition};
 use crate::render::skin::centered;
 use crate::render::visibility::ManiaHidden;
-use crate::skin::{
-    ManiaColumnAssets, ManiaNoteBodyStyle, Skin, SkinAnimation, SkinAnimationMode, SkinSprite,
-};
+use crate::skin::{ManiaColumnAssets, Skin, SkinAnimation, SkinAnimationMode, SkinSprite};
 
 use super::layout::{LaneActivity, ManiaResolvedSkin, LIGHTING_N_DURATION_MS};
 
@@ -61,7 +60,7 @@ pub(crate) fn draw_barlines(
     }
 }
 
-/// 绘制 Mania 舞台背景, 列底色, 列分隔线, 左右/底边框和判定线.
+/// 绘制 Mania 舞台背景、列底色、分隔线、左右边框和判定线。
 pub(crate) fn draw_stage_background(
     scene: &mut impl OverlayCanvas,
     skin: &Skin,
@@ -70,7 +69,6 @@ pub(crate) fn draw_stage_background(
     let l = &resolved.layout;
     let left = l.playfield_left;
     let top = l.playfield_top;
-    let bottom = top + l.playfield_height;
     let lane_left = left + l.left_panel_width;
     let lane_right = lane_left + l.lane_area_width;
 
@@ -171,27 +169,6 @@ pub(crate) fn draw_stage_background(
         );
     }
 
-    if let Some(sprite) = &skin.mania.stage_bottom {
-        let [_, sh] = sprite.logical_size();
-        let h = sh * resolved.unit_scale;
-        let (y, origin_y, size_h) = if resolved.upside_down {
-            (top as f32, 0.0, -h)
-        } else {
-            (bottom as f32, 1.0, h)
-        };
-        scene.skin_sprite(
-            sprite,
-            SpriteSpec {
-                position: [(lane_left + l.lane_area_width / 2) as f32, y],
-                origin: [0.5, origin_y],
-                size: [l.lane_area_width as f32, size_h],
-                rotation: 0.0,
-                color: [255; 4],
-                additive: false,
-            },
-        );
-    }
-
     let hit_y = resolved.hit_y() as f32;
     if let Some(sprite) = &skin.mania.stage_hint {
         let [_, sh] = sprite.logical_size();
@@ -213,6 +190,31 @@ pub(crate) fn draw_stage_background(
             resolved.judgement_line_color,
         );
     }
+}
+
+/// 舞台前景盖住音符与按键，判定和打击光效仍绘制在上层。
+pub(crate) fn draw_stage_foreground(
+    scene: &mut impl OverlayCanvas,
+    skin: &Skin,
+    resolved: &ManiaResolvedSkin,
+) {
+    let Some(sprite) = &skin.mania.stage_bottom else {
+        return;
+    };
+    let l = &resolved.layout;
+    let [width, height] = sprite.logical_size();
+    let x = (l.playfield_left + l.left_panel_width) as f32 + l.lane_area_width as f32 * 0.5;
+    let (y, origin) = if resolved.upside_down {
+        (l.playfield_top, 0.0)
+    } else {
+        (l.playfield_top + l.playfield_height, 1.0)
+    };
+    let mut spec = centered(
+        [x, y as f32],
+        [width * resolved.unit_scale, height * resolved.unit_scale],
+    );
+    spec.origin[1] = origin;
+    scene.skin_sprite(sprite, spec);
 }
 
 /// 绘制各列按键 (抬起/按下) 以及按下时的 `stage_light`.
@@ -314,18 +316,6 @@ pub(crate) fn draw_keys(
     }
 }
 
-fn note_sprite_height(sprite: &SkinSprite, col_w: f32, resolved: &ManiaResolvedSkin) -> f32 {
-    let [sw, sh] = sprite.logical_size();
-    if sw <= 0.0 {
-        return sh * resolved.unit_scale;
-    }
-    let scale_w = resolved
-        .width_for_note_height_scale
-        .filter(|&w| w > 0.0)
-        .map_or(col_w, |w| w * resolved.unit_scale);
-    sh * (scale_w / sw)
-}
-
 fn cover_alpha(
     hidden: Option<&ManiaHidden>,
     resolved: &ManiaResolvedSkin,
@@ -341,233 +331,41 @@ fn cover_alpha(
     }
 }
 
-/// 按列绘制普通音符或长条 (头/身/尾), 缺失贴图时逐层回退到默认矩形.
+/// 将滚动舞台坐标和可见性传给共享的音符绘制逻辑。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_note_scene(
     scene: &mut impl OverlayCanvas,
     skin: &Skin,
     resolved: &ManiaResolvedSkin,
     lane: usize,
-    is_long_note: bool,
-    y_start: i64,
-    y_end: i64,
-    tint: Rgba,
-    fallback_head_color: Rgba,
-    fallback_body_color: Rgba,
+    object: &crate::model::ManiaHitObject,
+    pos: NotePosition,
+    colors: NoteColors,
     hidden: Option<&ManiaHidden>,
     time_ms: f64,
 ) {
     let l = &resolved.layout;
-    let top = l.playfield_top;
-    let bottom = top + l.playfield_height;
-    let lane_x = l.playfield_left + l.left_panel_width + l.column_left_offsets[lane];
-    let col_w = l.column_widths[lane] as f32;
-    let cx = lane_x as f32 + col_w * 0.5;
-    let col = column_assets(skin, lane);
-    let flip_y = if resolved.upside_down && resolved.note_flip_when_upside_down {
-        -1.0
-    } else {
-        1.0
-    };
-
-    let playfield_clip = SceneRect {
-        x: lane_x as f32,
-        y: top as f32,
-        width: col_w,
+    let clip = SceneRect {
+        x: (l.playfield_left + l.left_panel_width + l.column_left_offsets[lane]) as f32,
+        y: l.playfield_top as f32,
+        width: l.column_widths[lane] as f32,
         height: l.playfield_height as f32,
     };
-
-    if is_long_note {
-        let body_top = y_start.min(y_end);
-        let body_bottom = y_start.max(y_end);
-        let vis_top = body_top.max(top);
-        let vis_bottom = body_bottom.min(bottom);
-
-        if vis_top < vis_bottom {
-            let body_sprite = col.and_then(|c| c.note_body.as_ref()).and_then(|anim| {
-                frame_from(anim, time_ms, resolved.anim_fps, SkinAnimationMode::Loop)
-            });
-            if let Some(sprite) = body_sprite {
-                let body_clip = SceneRect {
-                    x: lane_x as f32,
-                    y: vis_top as f32,
-                    width: col_w,
-                    height: (vis_bottom - vis_top) as f32,
-                };
-                let style = resolved.note_body_styles[lane];
-                match style {
-                    ManiaNoteBodyStyle::Stretch => {
-                        let alpha =
-                            cover_alpha(hidden, resolved, (vis_top + vis_bottom) / 2, tint[3]);
-                        if alpha > 0 {
-                            let h = (body_bottom - body_top) as f32;
-                            scene.skin_sprite_clipped(
-                                sprite,
-                                SpriteSpec {
-                                    position: [cx, (body_top + body_bottom) as f32 * 0.5],
-                                    origin: [0.5, 0.5],
-                                    size: [col_w, h * flip_y],
-                                    rotation: 0.0,
-                                    color: [tint[0], tint[1], tint[2], alpha],
-                                    additive: false,
-                                },
-                                body_clip,
-                            );
-                        }
-                    }
-                    ManiaNoteBodyStyle::CascadeFromTop | ManiaNoteBodyStyle::CascadeFromBottom => {
-                        let tile_h = note_sprite_height(sprite, col_w, resolved).max(1.0);
-                        let (b_top, b_bot) = (body_top as f32, body_bottom as f32);
-                        let (v_top, v_bot) = (vis_top as f32, vis_bottom as f32);
-                        let (first, last) = if style == ManiaNoteBodyStyle::CascadeFromTop {
-                            (
-                                ((v_top - b_top) / tile_h).floor().max(0.0) as i64,
-                                ((v_bot - b_top) / tile_h).ceil().max(0.0) as i64,
-                            )
-                        } else {
-                            (
-                                ((b_bot - v_bot) / tile_h).floor().max(0.0) as i64,
-                                ((b_bot - v_top) / tile_h).ceil().max(0.0) as i64,
-                            )
-                        };
-                        if first < last {
-                            for i in first..last {
-                                let tile_y = if style == ManiaNoteBodyStyle::CascadeFromTop {
-                                    b_top + (i as f32 + 0.5) * tile_h
-                                } else {
-                                    b_bot - (i as f32 + 0.5) * tile_h
-                                };
-                                let alpha =
-                                    cover_alpha(hidden, resolved, tile_y.round() as i64, tint[3]);
-                                if alpha == 0 {
-                                    continue;
-                                }
-                                scene.skin_sprite_clipped(
-                                    sprite,
-                                    SpriteSpec {
-                                        position: [cx, tile_y],
-                                        origin: [0.5, 0.5],
-                                        size: [col_w, tile_h * flip_y],
-                                        rotation: 0.0,
-                                        color: [tint[0], tint[1], tint[2], alpha],
-                                        additive: false,
-                                    },
-                                    body_clip,
-                                );
-                            }
-                        }
-                    }
-                }
-            } else {
-                let alpha = cover_alpha(
-                    hidden,
-                    resolved,
-                    (vis_top + vis_bottom) / 2,
-                    fallback_body_color[3],
-                );
-                if alpha > 0 {
-                    let pad = l.note_side_padding;
-                    scene.fill_rect_size(
-                        lane_x + pad,
-                        vis_top,
-                        (l.column_widths[lane] - pad * 2).max(1),
-                        vis_bottom - vis_top,
-                        [
-                            fallback_body_color[0],
-                            fallback_body_color[1],
-                            fallback_body_color[2],
-                            alpha,
-                        ],
-                    );
-                }
-            }
-        }
-
-        if let Some(tail_sprite) = col
-            .and_then(|c| c.note_tail.as_ref())
-            .and_then(|anim| frame_from(anim, time_ms, resolved.anim_fps, SkinAnimationMode::Loop))
-        {
-            let h = note_sprite_height(tail_sprite, col_w, resolved);
-            let alpha = cover_alpha(hidden, resolved, y_end, tint[3]);
-            if alpha > 0 {
-                // 长条尾部在常规下落时垂直翻转并使底边贴合 y_end（兼容缺失 noteT 回退到 noteH 的皮肤）.
-                let tail_origin_y = if resolved.upside_down && flip_y > 0.0 {
-                    1.0
-                } else {
-                    0.0
-                };
-                scene.skin_sprite_clipped(
-                    tail_sprite,
-                    SpriteSpec {
-                        position: [cx, y_end as f32],
-                        origin: [0.5, tail_origin_y],
-                        size: [col_w, -h * flip_y],
-                        rotation: 0.0,
-                        color: [tint[0], tint[1], tint[2], alpha],
-                        additive: false,
-                    },
-                    playfield_clip,
-                );
-            }
-        }
-    }
-
-    let head_anim = if is_long_note {
-        col.and_then(|c| c.note_head.as_ref().or(c.note.as_ref()))
+    let held_ms = if Some(pos.start) != pos.head {
+        time_ms - object.start_time as f64
     } else {
-        col.and_then(|c| c.note.as_ref())
+        0.0
     };
-    if let Some(sprite) = head_anim
-        .and_then(|anim| frame_from(anim, time_ms, resolved.anim_fps, SkinAnimationMode::Loop))
-    {
-        let h = note_sprite_height(sprite, col_w, resolved);
-        let alpha = cover_alpha(hidden, resolved, y_start, tint[3]);
-        if alpha > 0 {
-            let origin_y = if resolved.upside_down && flip_y > 0.0 {
-                0.0
-            } else {
-                1.0
-            };
-            scene.skin_sprite_clipped(
-                sprite,
-                SpriteSpec {
-                    position: [cx, y_start as f32],
-                    origin: [0.5, origin_y],
-                    size: [col_w, h * flip_y],
-                    rotation: 0.0,
-                    color: [tint[0], tint[1], tint[2], alpha],
-                    additive: false,
-                },
-                playfield_clip,
-            );
-        }
-    } else {
-        let head_top = top.max(y_start - l.note_head_height);
-        let head_bottom = bottom.min(y_start);
-        if head_top < head_bottom {
-            let alpha = cover_alpha(
-                hidden,
-                resolved,
-                (head_top + head_bottom) / 2,
-                fallback_head_color[3],
-            );
-            if alpha > 0 {
-                let pad = l.note_side_padding;
-                scene.fill_rect_size(
-                    lane_x + pad,
-                    head_top,
-                    (l.column_widths[lane] - pad * 2).max(1),
-                    head_bottom - head_top,
-                    [
-                        fallback_head_color[0],
-                        fallback_head_color[1],
-                        fallback_head_color[2],
-                        alpha,
-                    ],
-                );
-            }
-        }
-    }
+    let parts = NoteParts::new(
+        column_assets(skin, lane),
+        object.is_long_note,
+        time_ms,
+        resolved.anim_fps,
+        held_ms,
+    );
+    resolved.notes[lane].draw(scene, clip, &parts, pos, colors, |y, a| {
+        cover_alpha(hidden, resolved, y, a)
+    });
 }
 
 /// 统一绘制所有列的 `LightingN` 与 `LightingL`; 若皮肤未提供任一光效则返回 `false`.

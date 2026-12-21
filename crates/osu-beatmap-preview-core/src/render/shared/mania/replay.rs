@@ -10,6 +10,7 @@ use crate::{
         },
         geometry::{scale_px, OutputFormat, PixelRect, MANIA_PLAYFIELD_HEIGHT},
         scene::FrameSceneBuilder,
+        shared::mania::notes::NoteColors,
         shared::replay::{
             font::ArgonFont,
             hud::{self, HudLayout, HudVisuals},
@@ -20,7 +21,7 @@ use crate::{
             layout::{LaneActivity, ManiaResolvedSkin},
             skin::{
                 draw_barlines, draw_judgement_scene, draw_keys, draw_lighting_effects,
-                draw_note_scene, draw_stage_background,
+                draw_note_scene, draw_stage_background, draw_stage_foreground,
             },
         },
     },
@@ -408,30 +409,27 @@ impl ReplayRenderPlan {
             let mut color = self.palette[lane];
             color[3] = alpha;
             let mut tint = [255, 255, 255, alpha];
-            let (y_start, y_end) = if source.is_long_note {
+            let start = self.starts[id];
+            let head = if source.is_long_note {
                 let visual = &self.holds[id];
-                let head_pos = visual.head_position(state, self.starts[id], pos, time as f64);
                 color = visual.dim(color, time as f64);
                 tint = visual.dim(tint, time as f64);
-                (
-                    resolved.y_at(head_pos, pos, self.pixels_per_unit),
-                    resolved.y_at(self.ends[id], pos, self.pixels_per_unit),
-                )
+                visual.head_position(state, start, pos, time as f64)
             } else {
-                let y = resolved.y_at(self.starts[id], pos, self.pixels_per_unit);
-                (y, y)
+                start
             };
             draw_note_scene(
                 scene,
                 skin,
                 resolved,
                 lane,
-                source.is_long_note,
-                y_start,
-                y_end,
-                tint,
-                color,
-                shade(color),
+                source,
+                resolved.note_position(start, head, self.ends[id], pos, self.pixels_per_unit),
+                NoteColors {
+                    tint,
+                    head: color,
+                    body: shade(color),
+                },
                 hidden.as_ref(),
                 time as f64,
             );
@@ -452,6 +450,7 @@ impl ReplayRenderPlan {
             draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
         }
 
+        draw_stage_foreground(scene, skin, resolved);
         let drawn_lighting = self.activity.as_ref().is_some_and(|activity| {
             draw_lighting_effects(scene, skin, resolved, activity, time as f64)
         });
@@ -786,6 +785,95 @@ mod tests {
         render::scene::DrawCommand,
         replay::preparation::mania::tests::fixture,
     };
+    #[test]
+    fn stage_bottom_masks_notes_and_hold_parts_in_replay() {
+        use crate::skin::{ManiaColumnAssets, ManiaKeySkinConfig, SkinAnimation, SkinSprite};
+
+        let (prepared, document) = fixture(
+            "64,192,1000,128,0,1230:0:0:0:0:\n192,192,1000,1,0,0:0:0:0:",
+            &[(0, 0), (1500, 0)],
+        );
+        let gameplay = crate::gameplay::engine::compile_mania(&prepared, document).unwrap();
+        let mut skin = Skin::default();
+        let mut config = ManiaKeySkinConfig::new(4);
+        config.hit_position = Some(450.0);
+        config.column_width = vec![50.0; 4];
+        config.column_line_width = vec![0.0; 5];
+        config.note_body_style = Some(crate::skin::ManiaNoteBodyStyle::Stretch);
+        skin.config.mania_keys.insert(4, config);
+        let animation =
+            |color| SkinAnimation::single(SkinSprite::new(Arc::new(Img::new(4, 2, color)), false));
+        let head = [200, 40, 40, 255];
+        let body = [40, 200, 40, 255];
+        let tail = [40, 40, 200, 255];
+        let mask = [30, 30, 30, 255];
+        skin.mania.columns = vec![
+            ManiaColumnAssets {
+                note: Some(animation(head)),
+                note_body: Some(animation(body)),
+                note_tail: Some(animation(tail)),
+                ..Default::default()
+            };
+            4
+        ];
+        let mut bottom = Img::new(200, 480, [0; 4]);
+        for x in [25, 75] {
+            bottom.set_rect_size(x, 0, 25, 480, mask);
+        }
+        skin.mania.stage_bottom = Some(SkinSprite::new(Arc::new(bottom), false));
+        let skin = Arc::new(skin);
+        let plan = ReplayRenderPlan::new_with_skin(
+            Arc::new(prepared),
+            Arc::new(gameplay),
+            None,
+            None,
+            Some(&skin),
+        )
+        .unwrap();
+        let time = 970;
+        let l = &plan.layout;
+        let (w, h) = (l.image_width as u32, l.image_height as u32);
+        let mut image = Img::new(w, h, [0; 4]);
+        plan.draw_frame_with_skin(&mut image, time, Some(&skin));
+        let left = (l.playfield_left + l.left_panel_width) as u32;
+        let width = l.column_widths[0] as u32;
+        let visible_column = |lane| {
+            (0..h)
+                .map(|y| image.get(left + lane * width + width / 4, y))
+                .collect::<Vec<_>>()
+        };
+        for (lane, expected) in [(0, &[head, body, tail][..]), (1, &[head][..])] {
+            let visible = visible_column(lane);
+            for color in expected {
+                let y = visible
+                    .iter()
+                    .position(|c| c == color)
+                    .expect("透明区应露出对应音符");
+                assert_eq!(
+                    image.get(left + lane * width + width * 3 / 4, y as u32),
+                    mask
+                );
+            }
+        }
+
+        let mut builder = FrameSceneBuilder::new(w, h, time).with_skin(Some(&skin));
+        plan.draw_scene(&mut builder, time);
+        let scene = builder.finish();
+        let sprites: Vec<_> = scene
+            .commands
+            .iter()
+            .filter_map(|cmd| match cmd {
+                DrawCommand::TransformedSprite { resource, .. } => Some(&scene.resources[resource]),
+                _ => None,
+            })
+            .collect();
+        let bottom = &skin.mania.stage_bottom.as_ref().unwrap().image;
+        assert!(Arc::ptr_eq(sprites.last().unwrap(), bottom));
+        let colors: Vec<_> = sprites.iter().map(|image| image.get(0, 0)).collect();
+        assert_eq!(colors.iter().filter(|&&color| color == head).count(), 2);
+        assert!(colors.contains(&body) && colors.contains(&tail));
+    }
+
     #[test]
     fn hold_drop_preserves_consumed_length_and_regrab_does_not_blink_or_restore_tail_cap() {
         let (prepared, document) = fixture(

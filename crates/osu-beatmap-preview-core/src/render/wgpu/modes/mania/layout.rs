@@ -8,7 +8,8 @@ use crate::render::cpu::modes::mania::animation::{
 };
 use crate::render::cpu::modes::mania::skin::ManiaSkinConfig;
 use crate::render::geometry::{scale_px, OutputFormat};
-use crate::skin::{ManiaNoteBodyStyle, Skin};
+use crate::render::shared::mania::notes::{NotePosition, NoteStyle};
+use crate::skin::Skin;
 
 const DEFAULT_ANIM_FPS: f64 = 60.0;
 pub(crate) const LIGHTING_N_DURATION_MS: f64 = 200.0;
@@ -25,7 +26,6 @@ pub(crate) struct ManiaResolvedSkin {
     pub light_position: Option<f32>,
     pub upside_down: bool,
     pub key_flip_when_upside_down: bool,
-    pub note_flip_when_upside_down: bool,
     pub keys_under_notes: bool,
     pub judgement_line: bool,
     pub column_line_widths: Vec<i64>,
@@ -37,8 +37,7 @@ pub(crate) struct ManiaResolvedSkin {
     #[cfg(feature = "replay")]
     pub hold_color: Rgba,
     pub judgement_line_color: Rgba,
-    pub note_body_styles: Vec<ManiaNoteBodyStyle>,
-    pub width_for_note_height_scale: Option<f32>,
+    pub notes: Vec<NoteStyle>,
     pub lighting_n_widths: Vec<Option<f32>>,
     pub lighting_l_widths: Vec<Option<f32>>,
     pub light_fps: f64,
@@ -58,7 +57,6 @@ impl ManiaResolvedSkin {
     ) -> Self {
         let keys = key_count.max(1) as usize;
         let ext = skin.config.mania_keys.get(&(key_count as u8));
-        let version = skin.config.version;
 
         let hit_position = ext
             .and_then(|c| c.hit_position)
@@ -102,7 +100,8 @@ impl ManiaResolvedSkin {
                 layout.playfield_height = i64::from(height);
                 layout.content.height = i64::from(height);
                 layout.hit_position_y = (layout.hit_position_y as f64 * ratio).round() as i64;
-                layout.scroll_length = ((layout.scroll_length as f64 * ratio).round() as i64).max(1);
+                layout.scroll_length =
+                    ((layout.scroll_length as f64 * ratio).round() as i64).max(1);
             }
             layout.image_width = width.into();
             layout.image_height = height.into();
@@ -172,18 +171,15 @@ impl ManiaResolvedSkin {
             .and_then(|c| c.colour_judgement_line)
             .unwrap_or(layout.judgement_line_color);
 
-        let default_body_style = if version.0 >= 2.5 {
-            ManiaNoteBodyStyle::CascadeFromTop
-        } else {
-            ManiaNoteBodyStyle::Stretch
-        };
-        let note_body_styles = (0..keys)
-            .map(|i| {
-                ext.map_or(default_body_style, |c| {
-                    c.effective_note_body_style(version, i as u8)
-                })
-            })
-            .collect();
+        let upside_down = ext.and_then(|c| c.upside_down).unwrap_or(false);
+        let notes = NoteStyle::for_columns(
+            skin,
+            &layout.column_widths,
+            unit_scale,
+            upside_down,
+            layout.note_head_height,
+            layout.note_side_padding,
+        );
 
         let lighting_n_widths = (0..keys)
             .map(|i| ext.and_then(|c| list_at(&c.lighting_n_width, i)))
@@ -213,12 +209,9 @@ impl ManiaResolvedSkin {
                 .and_then(|c| c.light_position)
                 .filter(|v| v.is_finite())
                 .map(|v| v.clamp(0.0, MAX_POSITION_480)),
-            upside_down: ext.and_then(|c| c.upside_down).unwrap_or(false),
+            upside_down,
             key_flip_when_upside_down: ext
                 .and_then(|c| c.key_flip_when_upside_down)
-                .unwrap_or(true),
-            note_flip_when_upside_down: ext
-                .and_then(|c| c.note_flip_when_upside_down)
                 .unwrap_or(true),
             keys_under_notes: ext.and_then(|c| c.keys_under_notes).unwrap_or(false),
             judgement_line: ext.and_then(|c| c.judgement_line).unwrap_or(true),
@@ -236,11 +229,7 @@ impl ManiaResolvedSkin {
                 .and_then(|c| c.colour_hold)
                 .unwrap_or([255, 191, 51, 255]),
             judgement_line_color,
-            note_body_styles,
-            width_for_note_height_scale: ext
-                .and_then(|c| c.width_for_note_height_scale)
-                .filter(|v| v.is_finite() && *v > 0.0)
-                .map(|v| v.min(MAX_COLUMN_WIDTH_480)),
+            notes,
             lighting_n_widths,
             lighting_l_widths,
             light_fps,
@@ -280,6 +269,27 @@ impl ManiaResolvedSkin {
             self.hit_y() + delta
         } else {
             self.hit_y() - delta
+        }
+    }
+
+    pub fn note_position(
+        &self,
+        start: f64,
+        head: f64,
+        tail: f64,
+        snapshot: f64,
+        ppu: f64,
+    ) -> NotePosition {
+        let y_start = self.y_at(start, snapshot, ppu);
+        let y_head = if start == head {
+            y_start
+        } else {
+            self.y_at(head, snapshot, ppu)
+        };
+        NotePosition {
+            start: y_start,
+            head: Some(y_head),
+            tail: self.y_at(tail, snapshot, ppu),
         }
     }
 

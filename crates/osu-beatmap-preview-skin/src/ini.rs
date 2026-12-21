@@ -447,7 +447,7 @@ fn parse_note_body_style(val: &str) -> Option<ManiaNoteBodyStyle> {
     match val {
         "0" => Some(ManiaNoteBodyStyle::Stretch),
         "1" => Some(ManiaNoteBodyStyle::CascadeFromTop),
-        "2" => Some(ManiaNoteBodyStyle::CascadeFromBottom),
+        "2" | "3" => Some(ManiaNoteBodyStyle::CascadeFromBottom),
         _ => None,
     }
 }

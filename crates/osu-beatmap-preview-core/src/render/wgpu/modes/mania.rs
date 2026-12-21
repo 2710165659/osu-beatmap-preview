@@ -22,6 +22,7 @@ use crate::render::cpu::modes::mania::{
 };
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
+use crate::render::shared::mania::notes::NoteColors;
 use crate::render::text::render_text_sprite;
 use crate::render::wgpu::RealtimeFrameSource;
 use crate::skin::Skin;
@@ -239,20 +240,25 @@ pub fn prepare_realtime_with_skin(
                     if t >= obj.end_time as f64 {
                         continue;
                     }
-                    let y_start =
-                        resolved.y_at(pos_start[index].max(snapshot_pos), snapshot_pos, ppu);
-                    let y_end = resolved.y_at(pos_end[index], snapshot_pos, ppu);
+                    let start = pos_start[index];
                     skin::draw_note_scene(
                         &mut scene,
                         ext,
                         &resolved,
                         lane,
-                        obj.is_long_note,
-                        y_start,
-                        y_end,
-                        [255; 4],
-                        palette[lane.min(palette.len() - 1)],
-                        hold_colors[lane.min(hold_colors.len() - 1)],
+                        obj,
+                        resolved.note_position(
+                            start,
+                            start.max(snapshot_pos),
+                            pos_end[index],
+                            snapshot_pos,
+                            ppu,
+                        ),
+                        NoteColors {
+                            tint: [255; 4],
+                            head: palette[lane],
+                            body: hold_colors[lane],
+                        },
                         note_cover.as_ref(),
                         t,
                     );
@@ -260,6 +266,7 @@ pub fn prepare_realtime_with_skin(
                 if !resolved.keys_under_notes {
                     skin::draw_keys(&mut scene, ext, &resolved, pressed_mask, &palette, false);
                 }
+                skin::draw_stage_foreground(&mut scene, ext, &resolved);
                 if !skin::draw_lighting_effects(&mut scene, ext, &resolved, &activity, t) {
                     if let Some(flashes) = &hit_flashes {
                         flashes.draw_scene(&mut scene, absolute_time_ms, sl.playfield_left, sl);
