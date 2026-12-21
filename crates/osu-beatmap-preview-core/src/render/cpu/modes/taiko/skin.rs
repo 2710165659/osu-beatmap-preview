@@ -1,4 +1,4 @@
-//! Taiko 皮肤贴图绘制辅助: 轨道, 鼓面, 音符, 滚筒与转盘.
+//! Taiko 皮肤的轨道、鼓面、音符、连打和转盘绘制。
 
 use super::animation_render::{
     gif_row_center_y, gif_row_top, hidden_alpha, judgement_line_x, object_x, AnimationLayout,
@@ -7,6 +7,7 @@ use super::animation_render::{
 use super::constants::*;
 use crate::render::scene::SpriteSpec;
 use crate::render::shared::draw::OverlayCanvas;
+use crate::render::shared::taiko::beat::TaikoFrame;
 use crate::render::skin::centered;
 use crate::skin::{Skin, SkinSprite};
 
@@ -34,10 +35,33 @@ fn tinted_centered(position: [f32; 2], size: [f32; 2], rgb: [u8; 3], alpha: f64)
 #[cfg(feature = "replay")]
 pub(crate) fn has_track_skin(skin: &Skin) -> bool {
     let taiko = &skin.taiko;
-    taiko.bar_left.is_some() || taiko.bar_right.is_some() || taiko.hit_target.is_some()
+    taiko.bar_left.is_some()
+        || taiko.bar_right.is_some()
+        || taiko.hit_target.is_some()
+        || taiko.bar_right_glow.is_some()
+        || taiko.glow.is_some()
 }
 
-/// 绘制 Taiko 轨道背景与判定目标; 有皮肤时按图层替换, 缺失部分与无皮肤共用程序化绘制.
+fn left_width(sprite: &SkinSprite, layout: &AnimationLayout) -> f32 {
+    let [w, h] = sprite.logical_size();
+    w * (layout.row_height as f32 / h.max(1.0))
+}
+
+fn right_bar(layout: &AnimationLayout, left_width: Option<f32>) -> SpriteSpec {
+    let track_left = layout.playfield_left + layout.left_panel_width;
+    let right_end = track_left + layout.right_panel_width;
+    // 左侧贴图比面板窄时，向左延伸右侧轨道，避免缝隙。
+    let start = left_width.map_or(track_left as f32, |w| {
+        (layout.playfield_left as f32 + w).min(track_left as f32)
+    });
+    let width = (right_end as f32 - start).max(1.0);
+    centered(
+        [start + width * 0.5, gif_row_center_y(0, layout) as f32],
+        [width, layout.row_height as f32],
+    )
+}
+
+/// 静态背景可以跨帧复用。皮肤轨道的判定点需在动态光效之后绘制。
 pub(crate) fn draw_track_background(
     target: &mut impl OverlayCanvas,
     layout: &AnimationLayout,
@@ -51,21 +75,11 @@ pub(crate) fn draw_track_background(
     let center_y = gif_row_center_y(0, layout) as f32;
 
     let bar_left_sprite = taiko.and_then(|taiko| taiko.bar_left.as_ref());
-    let bar_left_width = bar_left_sprite.map(|sprite| {
-        let [bw, bh] = sprite.logical_size();
-        bw * (row_height as f32 / bh.max(1.0))
-    });
+    let bar_left_width = bar_left_sprite.map(|sprite| left_width(sprite, layout));
 
     let track_left = left + panel_width;
-    let right_end = track_left + layout.right_panel_width;
     if let Some(bar_right) = taiko.and_then(|taiko| taiko.bar_right.as_ref()) {
-        // 若 bar_left 保持宽高比后窄于 panel_width, 右侧轨道向左延伸以避免缝隙.
-        let right_start = bar_left_width
-            .map(|w| (left as f32 + w).min(track_left as f32))
-            .unwrap_or(track_left as f32);
-        let width = (right_end as f32 - right_start).max(1.0);
-        let pos = [right_start + width * 0.5, center_y];
-        target.skin_sprite(bar_right, centered(pos, [width, row_height as f32]));
+        target.skin_sprite(bar_right, right_bar(layout, bar_left_width));
     } else {
         target.fill_rect_size(
             track_left,
@@ -128,6 +142,56 @@ pub(crate) fn draw_track_background(
         );
     }
 
+    if skin.is_none() {
+        draw_target(target, layout, None);
+    }
+}
+
+pub(crate) fn draw_track_effects(
+    target: &mut impl OverlayCanvas,
+    layout: &AnimationLayout,
+    skin: &Skin,
+    frame: TaikoFrame<'_>,
+) {
+    let taiko = &skin.taiko;
+    if let Some(bar) = taiko
+        .bar_right_glow
+        .as_ref()
+        .filter(|_| frame.bar_alpha > 0.0)
+    {
+        let left = taiko
+            .bar_left
+            .as_ref()
+            .map(|sprite| left_width(sprite, layout));
+        let mut spec = right_bar(layout, left);
+        spec.color[3] = alpha_u8(frame.bar_alpha);
+        target.skin_sprite(bar, spec);
+    }
+    if let Some(glow) = taiko.glow.as_ref().filter(|_| frame.target_alpha > 0.0) {
+        let scale = (frame.target_scale * layout.row_height as f64 / TAIKO_BASE_HEIGHT) as f32;
+        let center = [
+            judgement_line_x(layout) as f32,
+            gif_row_center_y(0, layout) as f32,
+        ];
+        target.skin_sprite(
+            glow,
+            tinted_centered(
+                center,
+                sprite_size_by_scale(glow, scale),
+                [255, 228, 0],
+                frame.target_alpha,
+            ),
+        );
+    }
+    draw_target(target, layout, Some(taiko));
+}
+
+fn draw_target(
+    target: &mut impl OverlayCanvas,
+    layout: &AnimationLayout,
+    taiko: Option<&crate::skin::TaikoSkinAssets>,
+) {
+    let center_y = gif_row_center_y(0, layout) as f32;
     let target_x = judgement_line_x(layout) as f32;
     if let Some(hit_target) = taiko.and_then(|taiko| taiko.hit_target.as_ref()) {
         let scale = layout.normal_note_diameter as f32 / TAIKO_NOTE_BASE_PX;
@@ -149,64 +213,58 @@ pub(crate) fn draw_track_background(
     }
 }
 
-/// 绘制单个皮肤音符圆盘与 overlay; 无对应贴图时返回 false 以回退默认绘制.
+pub(crate) struct NoteSprite {
+    pub strong: bool,
+    pub color: [u8; 3],
+    pub position: [f32; 2],
+    pub diameter: f32,
+    pub alpha: f64,
+}
+
+/// 底图和外框分别按 128 像素基准居中。Kiai 只叠加到底图，外框保持原色。
 pub(crate) fn draw_note_sprite(
     target: &mut impl OverlayCanvas,
     skin: &Skin,
-    is_strong: bool,
-    rgb: [u8; 3],
-    position: [f32; 2],
-    diameter: f32,
-    alpha: f64,
+    note: NoteSprite,
+    frame: TaikoFrame<'_>,
+    start_time: f64,
 ) -> bool {
-    if alpha <= 0.0 || diameter <= 0.0 {
-        return true;
-    }
     let taiko = &skin.taiko;
-    let base_scale = |sprite: &SkinSprite, is_big_asset: bool| {
-        let [w, h] = sprite.logical_size();
-        // 大音符贴图本身已是放大尺寸时, 按大音符基准换算以避免二次放大.
-        if is_big_asset && w.max(h) > 140.0 {
-            diameter / (TAIKO_NOTE_BASE_PX * BIG_NOTE_SCALE as f32)
-        } else {
-            diameter / TAIKO_NOTE_BASE_PX
-        }
-    };
-    let (base, base_is_big) = if is_strong {
-        match taiko.big_circle.as_ref() {
-            Some(sprite) => (Some(sprite), true),
-            None => (taiko.hit_circle.as_ref(), false),
-        }
+    let (base, overlay) = if note.strong {
+        (
+            taiko.big_circle.as_ref().or(taiko.hit_circle.as_ref()),
+            taiko
+                .big_circle_overlay
+                .as_ref()
+                .or(taiko.hit_circle_overlay.as_ref()),
+        )
     } else {
-        (taiko.hit_circle.as_ref(), false)
+        (taiko.hit_circle.as_ref(), taiko.hit_circle_overlay.as_ref())
     };
     let Some(base) = base else {
         return false;
     };
-    let scale = base_scale(base, base_is_big);
-    target.skin_sprite(
-        base,
-        tinted_centered(position, sprite_size_by_scale(base, scale), rgb, alpha),
-    );
-    let (overlay, overlay_is_big) = if is_strong {
-        match taiko.big_circle_overlay.as_ref() {
-            Some(sprite) => (Some(sprite), true),
-            None => (taiko.hit_circle_overlay.as_ref(), false),
-        }
-    } else {
-        (taiko.hit_circle_overlay.as_ref(), false)
+    if note.alpha <= 0.0 || note.diameter <= 0.0 {
+        return true;
+    }
+    let spec = |sprite: &SkinSprite, rgb| {
+        let [w, h] = sprite.logical_size();
+        let scale = note.diameter / TAIKO_NOTE_BASE_PX * (160.0 / w.max(h)).min(1.0);
+        tinted_centered(note.position, [w * scale, h * scale], rgb, note.alpha)
     };
-    if let Some(overlay) = overlay {
-        let overlay_scale = base_scale(overlay, overlay_is_big);
-        target.skin_sprite(
-            overlay,
-            tinted_centered(
-                position,
-                sprite_size_by_scale(overlay, overlay_scale),
-                [255, 255, 255],
-                alpha,
-            ),
-        );
+    let mut base_spec = spec(base, note.color);
+    target.skin_sprite(base, base_spec);
+    if frame.legacy_flash > 0.0 {
+        base_spec.additive = true;
+        base_spec.color[3] = alpha_u8(note.alpha * frame.legacy_flash);
+        target.skin_sprite(base, base_spec);
+    }
+    if let Some(animation) = overlay {
+        let frames = animation.frames();
+        let sprite = frames
+            .get(frame.overlay_index(start_time))
+            .unwrap_or(&frames[0]);
+        target.skin_sprite(sprite, spec(sprite, [255; 3]));
     }
     true
 }
@@ -215,9 +273,10 @@ pub(super) fn draw_drumroll(
     target: &mut impl OverlayCanvas,
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
     skin: &Skin,
 ) -> bool {
+    let snapshot_time = frame.time;
     let taiko = &skin.taiko;
     let base = &hit_object.hit_object;
     let is_big = base.hitsound & HIT_SOUNDS_STRONG != 0;
@@ -320,11 +379,15 @@ pub(super) fn draw_drumroll(
         && !draw_note_sprite(
             target,
             skin,
-            is_big,
-            ROLL_COLOR,
-            [start_x as f32, center_y as f32],
-            head_diameter as f32,
-            alpha,
+            NoteSprite {
+                strong: is_big,
+                color: ROLL_COLOR,
+                position: [start_x as f32, center_y as f32],
+                diameter: head_diameter as f32,
+                alpha,
+            },
+            frame,
+            base.start_time as f64,
         )
     {
         target.blend_circle(
@@ -390,4 +453,61 @@ pub(crate) fn draw_drum_press_skinned(
     spec.origin = [origin_x, 0.5];
     target.skin_sprite(sprite, spec);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::{
+        scene::{DrawCommand, FrameSceneBuilder},
+        shared::taiko::beat::BeatTimeline,
+        Img,
+    };
+    use crate::skin::SkinAnimation;
+    use std::sync::Arc;
+
+    #[test]
+    fn taiko_flash_is_below_the_animated_overlay_on_cpu_and_scene() {
+        let beats = BeatTimeline::new(&[crate::domain::models::TimingPoint {
+            time: 0.0,
+            beat_length: 500.0,
+            uninherited: true,
+            kiai_mode: true,
+            meter: 4,
+            omit_first_bar_line: false,
+            sample_set: 0,
+            sample_index: 0,
+            sample_volume: 100,
+        }]);
+        let sprite = |color| SkinSprite::new(Arc::new(Img::new(128, 128, color)), false);
+        let mut skin = Skin::default();
+        skin.taiko.hit_circle = Some(sprite([255; 4]));
+        let mut overlay = Img::new(128, 128, [0; 4]);
+        overlay.fill_rect_size(0, 0, 128, 16, [255; 4]);
+        let border = SkinSprite::new(Arc::new(overlay), false);
+        skin.taiko.hit_circle_overlay = Some(SkinAnimation::new(
+            vec![sprite([0; 4]), border.clone()],
+            None,
+        ));
+        let note = || NoteSprite {
+            position: [32.0; 2],
+            diameter: 64.0,
+            alpha: 1.0,
+            color: [100; 3],
+            strong: true,
+        };
+        let frame = beats.frame(1000, 50, None);
+        let mut image = Img::new(64, 64, [0; 4]);
+        draw_note_sprite(&mut image, &skin, note(), frame, 1000.0);
+        assert_eq!(image.get(32, 4), [255; 4]);
+        assert!(image.get(32, 32)[0] > 100);
+        let mut builder = FrameSceneBuilder::new(64, 64, 1000);
+        draw_note_sprite(&mut builder, &skin, note(), frame, 1000.0);
+        let scene = builder.finish();
+        assert!(matches!(scene.commands.as_ref(),[
+            DrawCommand::TransformedSprite {additive:false,..},
+            DrawCommand::TransformedSprite {additive:true,..},
+            DrawCommand::TransformedSprite {resource,additive:false,..}
+        ] if Arc::ptr_eq(&scene.resources[resource], &border.image)));
+    }
 }

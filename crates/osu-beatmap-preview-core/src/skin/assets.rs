@@ -94,9 +94,9 @@ pub struct StandardSkinAssets {
 #[derive(Debug, Clone, Default)]
 pub struct TaikoSkinAssets {
     pub hit_circle: Option<SkinSprite>,
-    pub hit_circle_overlay: Option<SkinSprite>,
+    pub hit_circle_overlay: Option<SkinAnimation>,
     pub big_circle: Option<SkinSprite>,
-    pub big_circle_overlay: Option<SkinSprite>,
+    pub big_circle_overlay: Option<SkinAnimation>,
     pub slider: Option<SkinSprite>,
     pub slider_fail: Option<SkinSprite>,
     pub roll_middle: Option<SkinSprite>,

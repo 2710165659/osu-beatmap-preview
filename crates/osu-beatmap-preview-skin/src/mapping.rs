@@ -115,7 +115,7 @@ fn map_standard(loader: &mut Loader<'_>, config: &SkinConfig) -> StandardSkinAss
 
 fn map_taiko(loader: &mut Loader<'_>, common: &CommonSkinAssets) -> TaikoSkinAssets {
     let hit_circle = loader.sprite("taikohitcircle");
-    let hit_circle_overlay = loader.sprite("taikohitcircleoverlay");
+    let hit_circle_overlay = loader.animation("taikohitcircleoverlay");
     let hit_100 = loader
         .animation("taiko-hit100")
         .or_else(|| common.hit_100.clone());
@@ -128,12 +128,12 @@ fn map_taiko(loader: &mut Loader<'_>, common: &CommonSkinAssets) -> TaikoSkinAss
             .sprite("taikobigcircle")
             .or_else(|| hit_circle.clone()),
         big_circle_overlay: loader
-            .sprite("taikobigcircleoverlay")
+            .animation("taikobigcircleoverlay")
             .or_else(|| hit_circle_overlay.clone()),
         slider: loader.sprite("taikoslider"),
         slider_fail: loader.sprite("taikoslider-fail"),
-        roll_middle: loader.sprite("taikorollmiddle"),
-        roll_end: loader.sprite("taikorollend"),
+        roll_middle: loader.sprite_with_default(Some("taiko-roll-middle"), "taikorollmiddle"),
+        roll_end: loader.sprite_with_default(Some("taiko-roll-end"), "taikorollend"),
         bar_left: loader.sprite("taiko-bar-left"),
         bar_right: loader.sprite("taiko-bar-right"),
         bar_right_glow: loader.sprite("taiko-bar-right-glow"),
@@ -354,5 +354,42 @@ fn mania_column_kind(keys: u8, col: u8, special_style: ManiaSpecialStyle) -> &'s
         "1"
     } else {
         "2"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{load_skin, MemorySkinSource};
+    use image::{ImageFormat, RgbaImage};
+    use std::io::Cursor;
+
+    #[test]
+    fn taiko_numbered_overlays_static_fallback_and_roll_aliases() {
+        let mut source = MemorySkinSource::new();
+        for (name, width) in [
+            ("taikohitcircleoverlay.png", 1),
+            ("TaikoHitCircleOverlay-0@2x.png", 4),
+            ("taikohitcircleoverlay-1@2x.png", 6),
+            ("taikobigcircleoverlay.png", 7),
+            ("taiko-roll-middle.png", 8),
+            ("taikorollmiddle.png", 9),
+            ("taikorollend.png", 10),
+        ] {
+            let mut data = Cursor::new(Vec::new());
+            RgbaImage::new(width, 2)
+                .write_to(&mut data, ImageFormat::Png)
+                .unwrap();
+            source.insert(name, data.into_inner()).unwrap();
+        }
+        let taiko = load_skin(Some(&mut source), None, GameMode::Taiko, 0)
+            .skin
+            .taiko;
+        let normal = taiko.hit_circle_overlay.unwrap();
+        assert_eq!(normal.frames().len(), 2);
+        assert_eq!(normal.frames()[1].logical_size(), [3.0, 1.0]);
+        assert_eq!(taiko.big_circle_overlay.unwrap().frames()[0].image.w, 7);
+        assert_eq!(taiko.roll_middle.unwrap().image.w, 8);
+        assert_eq!(taiko.roll_end.unwrap().image.w, 10);
     }
 }

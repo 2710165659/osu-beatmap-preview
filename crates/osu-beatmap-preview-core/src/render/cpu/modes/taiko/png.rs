@@ -388,11 +388,15 @@ fn draw_circle_object(
         if super::skin::draw_note_sprite(
             image,
             skin,
-            is_strong,
-            color,
-            [center_x as f32, center_y as f32],
-            diameter as f32,
-            1.0,
+            super::skin::NoteSprite {
+                strong: is_strong,
+                color,
+                position: [center_x as f32, center_y as f32],
+                diameter: diameter as f32,
+                alpha: 1.0,
+            },
+            Default::default(),
+            hit_object.start_time as f64,
         ) {
             return;
         }
@@ -507,11 +511,15 @@ fn draw_span_object(
             super::skin::draw_note_sprite(
                 image,
                 s,
-                is_swell,
-                span_color,
-                [head_center_x as f32, head_center_y as f32],
-                head_diameter as f32,
-                1.0,
+                super::skin::NoteSprite {
+                    strong: is_swell,
+                    color: span_color,
+                    position: [head_center_x as f32, head_center_y as f32],
+                    diameter: head_diameter as f32,
+                    alpha: 1.0,
+                },
+                Default::default(),
+                hit_object.start_time as f64,
             )
         });
         if !drew_head {

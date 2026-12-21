@@ -12,13 +12,14 @@ use crate::render::cpu::modes::taiko::animation_render::{
     PreparedTaikoHitObject,
 };
 use crate::render::cpu::modes::taiko::constants::*;
-use crate::render::cpu::modes::taiko::skin::draw_track_background;
+use crate::render::cpu::modes::taiko::skin::{draw_track_background, draw_track_effects};
 use crate::render::cpu::modes::taiko::timing::{
     apply_taiko_object_mods, effective_overall_difficulty, effective_slider_multiplier,
     effective_timing_points, taiko_hit_objects,
 };
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
+use crate::render::shared::taiko::beat::{BeatTimeline, TaikoFrame};
 use crate::render::wgpu::RealtimeFrameSource;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -90,9 +91,9 @@ pub fn prepare_realtime(
     // 与 MP4 导出用同一套画布布局：物件层就是 16:9 画布本身，
     // 否则 FL 遮罩只盖住 playfield，合成阶段补出的背景不会被压暗。
     let layout = build_video_animation_layout(compute_time_range(), OutputFormat::Mp4);
-    let flashlight = mods
-        .is_some_and(|mods| mods.flashlight)
-        .then(|| taiko_visibility_timeline(&hit_objects, &beatmap.break_periods));
+    let flashlight = mods.is_some_and(|mods| mods.flashlight);
+    let timeline = taiko_visibility_timeline(&hit_objects, &beatmap.break_periods);
+    let beats = BeatTimeline::new(&beatmap.timing_points);
     let autoplay =
         crate::render::cpu::modes::taiko::autoplay::Autoplay::new(&prepared_hit_objects, &layout);
     Ok(RealtimeFrameSource::new_with_skin(
@@ -104,17 +105,21 @@ pub fn prepare_realtime(
                 absolute_time_ms,
             )
             .with_skin(skin);
+            let frame = autoplay.frame(&beats, &timeline, absolute_time_ms);
             draw_track_background(&mut scene, &layout, skin.map(Arc::as_ref));
+            if let Some(skin) = skin {
+                draw_track_effects(&mut scene, &layout, skin, frame);
+            }
             draw_objects_scene(
                 &mut scene,
                 &prepared_hit_objects,
                 &prepared_measure_lines,
                 &layout,
-                absolute_time_ms,
+                frame,
             );
-            autoplay.draw_scene(&mut scene, &layout, absolute_time_ms);
-            if let Some(timeline) = &flashlight {
-                taiko_flashlight(timeline, absolute_time_ms, &layout, 0).draw_scene(
+            autoplay.draw_scene(&mut scene, &layout, frame);
+            if flashlight {
+                taiko_flashlight(&timeline, absolute_time_ms, &layout, 0).draw_scene(
                     &mut scene,
                     crate::render::geometry::PixelRect {
                         x: 0,
@@ -148,8 +153,9 @@ fn draw_objects_scene(
     hit_objects: &[PreparedTaikoHitObject],
     measure_lines: &[PreparedAnimationPoint],
     layout: &AnimationLayout,
-    snapshot_time: i64,
+    frame: TaikoFrame<'_>,
 ) {
+    let snapshot_time = frame.time;
     let clip_left = judgement_line_x(layout);
     let clip_right = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
     draw_measure_lines_scene(
@@ -166,15 +172,7 @@ fn draw_objects_scene(
             if can_skip(hit_object, snapshot_time, layout, clip_left, clip_right) {
                 continue;
             }
-            draw_hit_object_state::<bool>(
-                scene,
-                hit_object,
-                layout,
-                0,
-                snapshot_time,
-                &mut cache,
-                None,
-            );
+            draw_hit_object_state::<bool>(scene, hit_object, layout, 0, frame, &mut cache, None);
         }
     });
 }
@@ -240,7 +238,13 @@ mod tests {
         );
         let mut builder =
             FrameSceneBuilder::new(layout.image_width as u32, layout.image_height as u32, 1200);
-        draw_objects_scene(&mut builder, &objects, &[], &layout, 1200);
+        draw_objects_scene(
+            &mut builder,
+            &objects,
+            &[],
+            &layout,
+            TaikoFrame::still(1200),
+        );
         let scene = builder.finish();
         assert!(!scene
             .commands
@@ -297,7 +301,7 @@ mod tests {
                                 &object,
                                 &layout,
                                 0,
-                                time,
+                                TaikoFrame::still(time),
                                 &mut cache.borrow_mut(),
                                 None,
                             )
@@ -358,7 +362,13 @@ mod tests {
                     layout.image_height as u32,
                     time,
                 );
-                draw_objects_scene(&mut builder, &objects, &[], &layout, time);
+                draw_objects_scene(
+                    &mut builder,
+                    &objects,
+                    &[],
+                    &layout,
+                    TaikoFrame::still(time),
+                );
                 let scene = builder.finish();
                 let mut depth = 0;
                 let mut found_head = false;
@@ -392,7 +402,13 @@ mod tests {
             }
             let mut builder =
                 FrameSceneBuilder::new(layout.image_width as u32, layout.image_height as u32, 3000);
-            draw_objects_scene(&mut builder, &objects, &[], &layout, 3000);
+            draw_objects_scene(
+                &mut builder,
+                &objects,
+                &[],
+                &layout,
+                TaikoFrame::still(3000),
+            );
             assert!(builder.finish().commands.is_empty());
         }
     }

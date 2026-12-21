@@ -1,5 +1,5 @@
 //! Taiko 回放共享绘制计划；GIF、CPU 视频与 WebGPU 复用真实输入和判定。
-use super::feedback;
+use super::{beat::BeatTimeline, feedback};
 use crate::render::shared::replay::{
     feedback::FeedbackVisuals,
     font::ArgonFont,
@@ -9,7 +9,7 @@ use crate::render::shared::replay::{
 use crate::render::{
     canvas::Img,
     cpu::modes::taiko::{
-        animation_render::*, autoplay::Autoplay, constants::*, notes::RenderCache, timing::*,
+        animation_render::*, autoplay::Autoplay, constants::*, notes::RenderCache, skin, timing::*,
     },
     geometry::{taiko_playfield_top, OutputFormat, PixelRect},
     scene::FrameSceneBuilder,
@@ -45,6 +45,7 @@ pub struct ReplayRenderPlan {
     gameplay: Arc<GameplayTimeline>,
     objects: Vec<PreparedTaikoHitObject>,
     lines: Vec<PreparedAnimationPoint>,
+    beats: BeatTimeline,
     track: Arc<Img>,
     autoplay: Autoplay,
     flashlight: Option<VisibilityTimeline>,
@@ -114,6 +115,7 @@ impl ReplayRenderPlan {
         track_layout.first_row_top = 0;
         let mut track = Img::new(layout.image_width as u32, layout.row_height as u32, [0; 4]);
         draw_row_background(&mut track, &track_layout, 0);
+        let beats = BeatTimeline::new(&beatmap.timing_points);
         let classic = matches!(gameplay.policy, ReplayPolicy::Taiko(p) if p.classic);
         let autoplay = Autoplay::from_replay(&objects, &gameplay, &layout, classic);
         let flashlight = mods
@@ -129,6 +131,7 @@ impl ReplayRenderPlan {
             gameplay,
             objects,
             lines,
+            beats,
             track: Arc::new(track),
             autoplay,
             flashlight,
@@ -257,15 +260,23 @@ impl ReplayRenderPlan {
         let left = judgement_line_x(layout);
         let right = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
         let skin = target.skin().cloned();
-        if let Some(skin) = skin
-            .as_deref()
-            .filter(|skin| crate::render::cpu::modes::taiko::skin::has_track_skin(skin))
-        {
-            crate::render::cpu::modes::taiko::skin::draw_track_background(
-                target,
-                layout,
-                Some(skin),
-            );
+        let last_hit = self
+            .gameplay
+            .events_between(time as f64 - 80.0, time as f64)
+            .iter()
+            .rev()
+            .find(|event| {
+                event.kind == crate::gameplay::events::EventKind::Judgement && event.result.is_hit()
+            })
+            .map(|event| event.time);
+        let frame = self.beats.frame(
+            time,
+            self.gameplay.state_at(time as f64).combo as usize,
+            last_hit,
+        );
+        if let Some(skin) = skin.as_deref().filter(|skin| skin::has_track_skin(skin)) {
+            skin::draw_track_background(target, layout, Some(skin));
+            skin::draw_track_effects(target, layout, skin, frame);
         } else {
             target.shared_sprite(&self.track, 0, gif_row_top(0, layout));
         }
@@ -293,10 +304,10 @@ impl ReplayRenderPlan {
             let mut cache = cache.borrow_mut();
             for (id, object) in self.objects.iter().enumerate().rev() {
                 let state = TaikoReplayDrawState::from(&self.gameplay.objects[id]);
-                draw_hit_object_state(target, object, layout, 0, time, &mut cache, Some(&state));
+                draw_hit_object_state(target, object, layout, 0, frame, &mut cache, Some(&state));
             }
             self.autoplay
-                .draw_to_canvas(target, layout, time, &mut cache);
+                .draw_to_canvas(target, layout, frame, &mut cache);
         });
     }
 }

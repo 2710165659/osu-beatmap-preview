@@ -21,6 +21,7 @@ fn pyround(v: f64) -> i64 {
 /// 渲染缓存：note 圆盘与滚奏尾端按（颜色, 尺寸）缓存，避免重复光栅化。
 #[derive(Default)]
 pub struct RenderCache {
+    flashes: HashMap<i64, Arc<Img>>,
     swells: HashMap<(i64, [u8; 4]), Img>,
     animation_swells: HashMap<(i64, [u8; 4], i64, bool), Img>,
     discs: HashMap<([u8; 3], i64, i64, bool), Arc<Img>>,
@@ -194,6 +195,15 @@ pub fn cached_animation_swell_disc(
             }
             image
         })
+}
+
+pub(super) fn cached_flash(cache: &mut RenderCache, diameter: i64) -> &Arc<Img> {
+    cache.flashes.entry(diameter).or_insert_with(|| {
+        let mut image = Img::new(diameter as u32, diameter as u32, [0; 4]);
+        let radius = diameter as f64 * 0.5;
+        image.fill_circle_aa(radius, radius, radius, [255; 4]);
+        Arc::new(image)
+    })
 }
 
 pub fn cached_note_disc(
