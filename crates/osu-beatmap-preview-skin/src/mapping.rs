@@ -220,7 +220,7 @@ fn map_mania(
                     &format!("mania-note{kind}H"),
                 )
                 .or_else(|| note.clone());
-            let note_body = loader.animation_with_default(
+            let note_body = loader.mania_body(
                 mania_cfg.and_then(|cfg| cfg.note_images_body.get(&col).map(String::as_str)),
                 &format!("mania-note{kind}L"),
             );

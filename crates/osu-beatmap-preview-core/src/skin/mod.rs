@@ -6,9 +6,12 @@ mod config;
 pub use assets::*;
 pub use config::*;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::render::Img;
+
+pub(crate) const STRIP_HEIGHT: u32 = 2048;
+type SpriteStrips = Arc<[OnceLock<Arc<Img>>]>;
 
 /// 单张皮肤贴图, 保留原始像素; `@2x` 只影响逻辑尺寸.
 #[derive(Debug, Clone)]
@@ -16,6 +19,7 @@ pub struct SkinSprite {
     pub image: Arc<Img>,
     pub is_2x: bool,
     pub(crate) transparent: bool,
+    pub(crate) strips: Option<SpriteStrips>,
 }
 
 impl SkinSprite {
@@ -27,7 +31,14 @@ impl SkinSprite {
             .skip(3)
             .step_by(4)
             .all(|&alpha| alpha == 0);
+        // 超长 LN 贴图无法整张上传。各列及动画帧共享按需生成的分片，CPU 直接采样原图。
+        let strips = (image.h > 8192).then(|| {
+            (0..image.h.div_ceil(STRIP_HEIGHT))
+                .map(|_| OnceLock::new())
+                .collect()
+        });
         Self {
+            strips,
             image,
             is_2x,
             transparent,
