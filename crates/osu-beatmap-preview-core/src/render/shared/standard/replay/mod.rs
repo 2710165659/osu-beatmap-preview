@@ -14,7 +14,7 @@ use crate::render::canvas::Img;
 use crate::render::cpu::modes::standard::{autoplay, context::*};
 use crate::replay::preparation::standard::PreparedStandard;
 #[cfg(test)]
-use frame::head_alpha;
+use frame::head_state;
 pub(crate) use frame::ReplayDrawTarget;
 pub use frame::ReplayRenderPlan;
 pub(crate) use slider::data as slider_data;

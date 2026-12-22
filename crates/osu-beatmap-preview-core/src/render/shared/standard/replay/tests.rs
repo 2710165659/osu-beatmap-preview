@@ -171,42 +171,47 @@ fn late_judgement_survives_nominal_culling_and_failure_uses_preview_lifetime() {
     use crate::gameplay::events::HitResult;
     use crate::render::scene::DrawCommand;
 
-    for failure in [None, Some(1200.0)] {
-        let (beatmap, prepared, mut gameplay, context) = mod_fixture(serde_json::json!([]));
-        gameplay.failure_time = failure;
-        gameplay.objects[0].head = Some((1300.0, HitResult::Great));
-        let plan = ReplayRenderPlan::new(&context, &prepared, &gameplay);
-        let image = render_frame(
-            &context,
-            &mut RenderCache::default(),
-            &prepared,
-            &gameplay,
-            1320,
-            &[],
-            &plan,
-            None,
-        );
-        let point = to_frame_point(100.0, 80.0, &context.frame_layout);
-        let pixel = image.get(point.0.round() as u32, point.1.round() as u32);
-        assert_eq!(pixel != context.style.background_color, failure.is_none());
+    let mut config = crate::config::CoreConfig::default();
+    config.render.standard.mp4.style.POST_HIT_FADE_MS = 640;
+    crate::config::with_config(Arc::new(config), || {
+        for failure in [None, Some(1200.0)] {
+            let (beatmap, prepared, mut gameplay, context) = mod_fixture(serde_json::json!([]));
+            gameplay.failure_time = failure;
+            gameplay.objects[0].head = Some((1700.0, HitResult::Great));
+            let plan = ReplayRenderPlan::new(&context, &prepared, &gameplay);
+            let image = render_frame(
+                &context,
+                &mut RenderCache::default(),
+                &prepared,
+                &gameplay,
+                1980,
+                &[],
+                &plan,
+                None,
+            );
+            let point = to_frame_point(100.0, 80.0, &context.frame_layout);
+            let pixel = image.get(point.0.round() as u32, point.1.round() as u32);
+            assert_eq!(pixel != context.style.background_color, failure.is_none());
 
-        let source = crate::render::wgpu::modes::standard::osr::prepare(
-            &beatmap,
-            Arc::new(prepared),
-            Arc::new(gameplay),
-            None,
-            (image.w, image.h),
-        )
-        .unwrap();
-        let scene = source.render(1320).unwrap();
-        let radius = context.frame_circle_diameter as f32 / 2.0;
-        let has_head = scene.commands.iter().any(|command| {
-            matches!(command,
-                DrawCommand::Ring { radius: r, color, .. } if *r == radius && color[3] > 0
+            let source = crate::render::wgpu::modes::standard::osr::prepare(
+                &beatmap,
+                Arc::new(prepared),
+                Arc::new(gameplay),
+                None,
+                (image.w, image.h),
             )
-        });
-        assert_eq!(has_head, failure.is_none());
-    }
+            .unwrap();
+            // 此时按谱面时间播放的动画已结束，延迟判定的动画仍在进行。
+            let scene = source.render(1980).unwrap();
+            let radius = context.frame_circle_diameter as f32 / 2.0;
+            let has_head = scene.commands.iter().any(|command| {
+                matches!(command,
+                    DrawCommand::Ring { radius: r, color, .. } if *r == radius && color[3] > 0
+                )
+            });
+            assert_eq!(has_head, failure.is_none());
+        }
+    });
 }
 
 #[test]
@@ -279,8 +284,8 @@ fn replay_hidden_and_approach_only_settings_control_object_visibility() {
         ),
     ] {
         let (_, prepared, _, context) = mod_fixture(mods);
-        let alpha = head_alpha(&context, 1000, None, 900, false, prepared.od);
-        assert_eq!(alpha > 0.0, visible);
+        let alpha = head_state(&context, 1000, None, 900, false, prepared.od);
+        assert_eq!(alpha.opacity > 0.0, visible);
     }
     let (_, prepared, gameplay, context) = mod_fixture(serde_json::json!([{"acronym":"TC"}]));
     let actual = render_frame(
@@ -320,20 +325,21 @@ fn hidden_judgements_do_not_restart_head_visibility() {
         ] {
             for hit in [1000.0, 950.0, 1050.0, 500.0] {
                 for time in [400, 600, 900, 999, 1000, 1001, 1050, 1119, 1200] {
-                    let expected = crate::render::cpu::modes::standard::alpha::object_alpha(
+                    let expected = crate::render::cpu::modes::standard::alpha::hidden_object_alpha(
                         1000,
                         1000,
                         time,
                         &context.settings,
                     );
-                    let actual = head_alpha(
+                    let actual = head_state(
                         &context,
                         1000,
                         Some((hit, result)),
                         time,
                         false,
                         prepared.od,
-                    );
+                    )
+                    .opacity;
                     assert!(
                         actual <= expected,
                         "HD 判定不能让物件重新出现：{result:?}/{hit}/{time}: {actual} > {expected}"
@@ -348,29 +354,18 @@ fn hidden_judgements_do_not_restart_head_visibility() {
         serde_json::json!([{"acronym":"HD","settings":{"only_fade_approach_circles":true}}]),
     ] {
         let (_, prepared, _, context) = mod_fixture(mods);
-        assert_eq!(
-            head_alpha(
+        for age in [0, 60, 320] {
+            let state = head_state(
                 &context,
                 1000,
                 Some((1000.0, HitResult::Great)),
-                1000,
+                1000 + age,
                 false,
-                prepared.od
-            ),
-            1.0
-        );
-        assert!(
-            (head_alpha(
-                &context,
-                1000,
-                Some((1000.0, HitResult::Great)),
-                1060,
-                false,
-                prepared.od
-            ) - 0.5)
-                .abs()
-                < 1e-9
-        );
+                prepared.od,
+            );
+            assert_eq!(state.hit_age, Some(age as f64));
+            assert_eq!(state.opacity, 1.0);
+        }
     }
 }
 

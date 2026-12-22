@@ -4,25 +4,6 @@ use crate::domain::models::StandardHitObject;
 
 use super::context::RenderSettings;
 
-pub fn object_alpha(
-    start_time: i64,
-    end_time: i64,
-    snapshot_time: i64,
-    settings: &RenderSettings,
-) -> f64 {
-    if settings.hidden && !settings.traceable && !settings.hidden_only_approach {
-        hidden_object_alpha(start_time, end_time, snapshot_time, settings)
-    } else if start_time == end_time && snapshot_time >= start_time {
-        let duration = settings.post_hit_fade_ms;
-        if duration <= 0 {
-            return 0.0;
-        }
-        (1.0 - (snapshot_time - start_time) as f64 / duration as f64).max(0.0)
-    } else {
-        normal_object_alpha(start_time, end_time, snapshot_time, settings)
-    }
-}
-
 pub fn normal_object_alpha(
     start_time: i64,
     end_time: i64,
@@ -132,24 +113,6 @@ pub fn spinner_alpha(
     (1.0 - (snapshot_time - hit_object.end_time) as f64
         / (settings.preempt_ms as f64 * 0.3).max(1.0))
     .max(0.0)
-}
-
-pub fn slider_head_alpha(
-    hit_object: &StandardHitObject,
-    snapshot_time: i64,
-    settings: &RenderSettings,
-    snaked_start: f64,
-    snaked_end: f64,
-) -> f64 {
-    if snaked_start > 0.001 || snaked_end <= 0.001 {
-        return 0.0;
-    }
-    object_alpha(
-        hit_object.start_time,
-        hit_object.start_time,
-        snapshot_time,
-        settings,
-    )
 }
 
 /// 计算单个 SliderTick 的生命周期透明度。

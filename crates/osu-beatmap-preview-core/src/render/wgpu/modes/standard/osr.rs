@@ -126,20 +126,17 @@ impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTa
     fn follow_points(&mut self) {
         draw_follow_points(self.scene, self.context, self.follow, self.time);
     }
-    fn circle(&mut self, id: usize, position: (f64, f64), opacity: f64) {
-        let color = self.context.combo_info[id].color_for_skin(self.scene.skin().map(Arc::as_ref));
+    fn circle(&mut self, id: usize, position: (f64, f64), state: HeadState) {
         draw_circle_piece(
             self.scene,
             self.context,
             self.digits,
+            id,
             to_frame_point(position.0, position.1, &self.context.frame_layout),
-            color,
-            opacity,
-            self.context.combo_info[id].number,
-            skin::CircleKind::HitCircle,
+            state,
         );
     }
-    fn slider(&mut self, id: usize, head_opacity: Option<f64>, tracking: bool) {
+    fn slider(&mut self, id: usize, head: Option<HeadState>, tracking: bool) {
         draw_slider_state(
             self.scene,
             self.context,
@@ -147,7 +144,7 @@ impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTa
             self.digits,
             id,
             self.time,
-            head_opacity,
+            head,
             tracking,
         );
     }

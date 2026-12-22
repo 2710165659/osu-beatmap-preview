@@ -22,6 +22,7 @@ use super::slider::{
     draw_slider_ticks, fill_circle_gradient_aa, get_slider_render_data, is_full_slider_body,
     resized_with_alpha, slider_snaked_range, with_alpha,
 };
+use crate::render::shared::standard::circle::{self, DefaultLayer, HeadState};
 use crate::render::text::{draw_text, text_size};
 
 // ——— 帧渲染 ———
@@ -99,13 +100,6 @@ pub(super) fn draw_hit_circle(
     snapshot_time: i64,
 ) {
     let hit_object = &context.hit_objects[index];
-    let combo = context.combo_info[index];
-    let alpha = object_alpha(
-        hit_object.start_time,
-        hit_object.start_time,
-        snapshot_time,
-        &context.settings,
-    );
     if context.settings.traceable {
         // TC：只显示接近圈，跳过打击圈主体。
         return;
@@ -116,10 +110,9 @@ pub(super) fn draw_hit_circle(
         frame,
         context,
         cache,
+        index,
         center,
-        combo.color_for_skin(context.custom_skin.as_deref()),
-        alpha,
-        &combo.number.to_string(),
+        HeadState::preview(hit_object.start_time, snapshot_time, &context.settings),
     );
 }
 
@@ -142,7 +135,7 @@ pub(super) fn draw_slider_state(
     cache: &mut RenderCache,
     index: usize,
     snapshot_time: i64,
-    head_opacity: Option<f64>,
+    replay_head: Option<HeadState>,
     tracking: bool,
 ) {
     let hit_object = &context.hit_objects[index];
@@ -229,26 +222,11 @@ pub(super) fn draw_slider_state(
         overlay_alpha,
         tracking,
     );
-    let head_alpha = head_opacity.unwrap_or_else(|| {
-        slider_head_alpha(
-            hit_object,
-            snapshot_time,
-            &context.settings,
-            snaked_start,
-            snaked_end,
-        )
-    });
-    if head_alpha > 0.0 && !context.settings.traceable {
-        draw_circle_piece_kind(
-            frame,
-            context,
-            cache,
-            slider_data.head_center,
-            color,
-            head_alpha,
-            &combo.number.to_string(),
-            std_skin::CircleKind::SliderStart,
-        );
+    if !context.settings.traceable {
+        let head = replay_head.unwrap_or_else(|| {
+            HeadState::preview(hit_object.start_time, snapshot_time, &context.settings)
+        });
+        draw_circle_piece(frame, context, cache, index, slider_data.head_center, head);
     }
 }
 
@@ -308,68 +286,40 @@ pub(super) fn draw_circle_piece(
     frame: &mut Img,
     context: &RenderContext,
     cache: &mut RenderCache,
+    index: usize,
     center: (f64, f64),
-    color: [u8; 3],
-    alpha: f64,
-    number: &str,
+    state: HeadState,
 ) {
-    draw_circle_piece_kind(
+    let skin = context.custom_skin.as_deref();
+    let combo = context.combo_info[index];
+    let diameter = context.frame_circle_diameter;
+    circle::draw(
         frame,
         context,
-        cache,
+        skin,
+        index,
         center,
-        color,
-        alpha,
-        number,
-        std_skin::CircleKind::HitCircle,
+        state,
+        |frame, layer, opacity| match layer {
+            DefaultLayer::Base => draw_procedural_circle_base(
+                frame,
+                cache,
+                center,
+                diameter,
+                combo.color_for_skin(skin),
+                opacity,
+            ),
+            DefaultLayer::Number { scale } => draw_number(
+                frame,
+                context,
+                cache,
+                &combo.number.to_string(),
+                center,
+                diameter as f64 * f64::from(scale),
+                opacity,
+            ),
+        },
     );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_circle_piece_kind(
-    frame: &mut Img,
-    context: &RenderContext,
-    cache: &mut RenderCache,
-    center: (f64, f64),
-    color: [u8; 3],
-    alpha: f64,
-    number: &str,
-    kind: std_skin::CircleKind,
-) {
-    if alpha <= 0.0 {
-        return;
-    }
-    let d = context.frame_circle_diameter;
-    if let Some(skin) = context.custom_skin.as_deref() {
-        let alpha_byte = super::slider::alpha_to_byte(alpha);
-        let drew_base =
-            std_skin::draw_circle_base_skin(frame, context, skin, kind, center, color, alpha_byte);
-        if !drew_base {
-            draw_procedural_circle_base(frame, cache, center, d, color, alpha);
-        }
-        let draw_digits = |frame: &mut Img, cache: &mut RenderCache| {
-            let drew = number.parse::<u32>().ok().is_some_and(|value| {
-                std_skin::draw_digits_skin(frame, context, skin, value, center, alpha_byte)
-            });
-            if !drew {
-                draw_number(frame, context, cache, number, center, d, alpha);
-            }
-        };
-        if skin.config.general.hit_circle_overlay_above_number {
-            draw_digits(frame, cache);
-            if drew_base {
-                std_skin::draw_circle_overlay_skin(frame, context, skin, kind, center, alpha_byte);
-            }
-        } else {
-            if drew_base {
-                std_skin::draw_circle_overlay_skin(frame, context, skin, kind, center, alpha_byte);
-            }
-            draw_digits(frame, cache);
-        }
-        return;
-    }
-    draw_procedural_circle_base(frame, cache, center, d, color, alpha);
-    draw_number(frame, context, cache, number, center, d, alpha);
 }
 
 fn draw_procedural_circle_base(
@@ -419,10 +369,10 @@ fn draw_number(
     cache: &mut RenderCache,
     number: &str,
     center: (f64, f64),
-    circle_diameter: i64,
+    circle_diameter: f64,
     alpha: f64,
 ) {
-    let digit_height = py_round(circle_diameter as f64 * 0.30).max(1);
+    let digit_height = py_round(circle_diameter * 0.30).max(1);
     let digits: Vec<usize> = number
         .chars()
         .filter_map(|c| c.to_digit(10).map(|d| d as usize))

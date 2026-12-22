@@ -4,6 +4,7 @@ use super::{context::*, driver, frame, spinner};
 use crate::gameplay::timeline::GameplayTimeline;
 use crate::model::BreakPeriod;
 use crate::render::canvas::Img;
+use crate::render::shared::standard::circle::HeadState;
 use crate::render::shared::standard::replay::ReplayDrawTarget;
 use crate::replay::preparation::standard::PreparedStandard;
 
@@ -51,27 +52,24 @@ impl ReplayDrawTarget for CpuReplayTarget<'_> {
         frame::draw_follow_points(self.image, self.context, self.cache, self.time);
     }
 
-    fn circle(&mut self, id: usize, position: (f64, f64), opacity: f64) {
-        let combo = self.context.combo_info[id];
+    fn circle(&mut self, id: usize, position: (f64, f64), state: HeadState) {
         frame::draw_circle_piece(
             self.image,
             self.context,
             self.cache,
+            id,
             to_frame_point(position.0, position.1, &self.context.frame_layout),
-            combo.color_for_skin(self.context.custom_skin.as_deref()),
-            opacity,
-            &combo.number.to_string(),
+            state,
         );
     }
-
-    fn slider(&mut self, id: usize, head_opacity: Option<f64>, tracking: bool) {
+    fn slider(&mut self, id: usize, head: Option<HeadState>, tracking: bool) {
         frame::draw_slider_state(
             self.image,
             self.context,
             self.cache,
             id,
             self.time,
-            head_opacity,
+            head,
             tracking,
         );
     }
