@@ -73,7 +73,8 @@ pub struct RenderSettings {
     pub object_scale: f64,
     pub preempt_ms: i64,
     pub fade_in_ms: f64,
-    pub post_hit_fade_ms: i64,
+    pub hit_animations: bool,
+    pub hit_lighting: bool,
     pub hidden: bool,
     pub hidden_only_approach: bool,
     pub traceable: bool,
@@ -314,7 +315,8 @@ pub fn build_render_settings(beatmap: &Beatmap, mods: Option<&ModSettings>) -> R
         object_scale: scale,
         preempt_ms,
         fade_in_ms,
-        post_hit_fade_ms: super::constants::POST_HIT_FADE_MS,
+        hit_animations: false,
+        hit_lighting: false,
         hidden,
         hidden_only_approach: false,
         traceable,
@@ -455,12 +457,20 @@ fn build_context(
     let mut settings = build_render_settings(beatmap, mods);
     let config = crate::config::current();
     let standard = &config.render.standard;
-    settings.post_hit_fade_ms = match output_format {
-        crate::render::geometry::OutputFormat::Png => standard.png.style.POST_HIT_FADE_MS,
-        crate::render::geometry::OutputFormat::Gif => standard.gif.style.POST_HIT_FADE_MS,
-        crate::render::geometry::OutputFormat::Mp4 => standard.mp4.style.POST_HIT_FADE_MS,
-    }
-    .max(0);
+    (settings.hit_animations, settings.hit_lighting) = match output_format {
+        crate::render::geometry::OutputFormat::Png => (
+            standard.png.style.HIT_ANIMATIONS,
+            standard.png.style.HIT_LIGHTING,
+        ),
+        crate::render::geometry::OutputFormat::Gif => (
+            standard.gif.style.HIT_ANIMATIONS,
+            standard.gif.style.HIT_LIGHTING,
+        ),
+        crate::render::geometry::OutputFormat::Mp4 => (
+            standard.mp4.style.HIT_ANIMATIONS,
+            standard.mp4.style.HIT_LIGHTING,
+        ),
+    };
     let style = crate::render::shared::standard::style::StandardRenderStyle::current(output_format);
     if stack {
         super::stacking::apply_stacking(
@@ -735,10 +745,14 @@ pub fn gif_frame_origin(segment_index: usize) -> (i64, i64) {
 // ——— 可见索引 ———
 
 pub fn build_visible_indexes_by_snapshot(
-    hit_objects: &[StandardHitObject],
+    context: &RenderContext,
     snapshot_times: &[i64],
-    settings: &RenderSettings,
 ) -> Vec<Vec<usize>> {
+    let hit_objects = &context.hit_objects;
+    let settings = &context.settings;
+    let skin = context.custom_skin.as_deref();
+    let circle_ms = settings.head_lifetime(false, skin);
+    let slider_ms = settings.head_lifetime(true, skin);
     let mut visible_starts: Vec<(i64, usize)> = hit_objects
         .iter()
         .enumerate()
@@ -748,7 +762,14 @@ pub fn build_visible_indexes_by_snapshot(
     let mut visible_ends: Vec<(i64, usize)> = hit_objects
         .iter()
         .enumerate()
-        .map(|(i, o)| (visible_end_time(o, settings.post_hit_fade_ms), i))
+        .map(|(i, o)| {
+            let duration = if o.hit_type & 2 != 0 {
+                slider_ms
+            } else {
+                circle_ms
+            };
+            (visible_end_time(o, duration), i)
+        })
         .collect();
     visible_ends.sort_unstable();
 
@@ -788,7 +809,10 @@ impl VisibleIndexCache {
                 hit_objects.iter().enumerate().map(|(id, object)| {
                     (
                         object.start_time - settings.preempt_ms,
-                        visible_end_time(object, settings.post_hit_fade_ms),
+                        visible_end_time(
+                            object,
+                            settings.max_head_lifetime(object.hit_type & 2 != 0),
+                        ),
                         id,
                     )
                 }),
@@ -946,7 +970,8 @@ mod tests {
             object_scale: 0.5,
             preempt_ms: 1200,
             fade_in_ms: 400.0,
-            post_hit_fade_ms: 120,
+            hit_animations: false,
+            hit_lighting: false,
             hidden: false,
             hidden_only_approach: false,
             traceable: false,

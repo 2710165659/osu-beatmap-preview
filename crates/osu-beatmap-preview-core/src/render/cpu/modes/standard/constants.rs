@@ -15,7 +15,6 @@ pub mod rules {
     pub const PLAYFIELD_WIDTH: f64 = 512.0;
     pub const PLAYFIELD_HEIGHT: f64 = 384.0;
     pub const BROKEN_GAMEFIELD_ROUNDING_ALLOWANCE: f64 = 1.00041;
-    pub const POST_HIT_FADE_MS: i64 = 120;
     pub const SLIDER_FADE_OUT_MS: i64 = 240;
     pub const SPINNER_FADE_OUT_MS: i64 = 240;
     pub const BREAK_MIN_DURATION_MS: i64 = 650;

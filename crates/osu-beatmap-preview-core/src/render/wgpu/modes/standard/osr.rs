@@ -210,24 +210,27 @@ mod tests {
                     OutputFormat::Mp4,
                 );
                 let center = to_frame_point(100.0, 100.0, &context.frame_layout);
-                let radius = context.frame_circle_diameter as f32 / 2.0;
-                let source = prepare(
-                    &beatmap,
-                    prepared,
-                    Arc::new(gameplay),
-                    None,
-                    (
-                        context.frame_layout.frame_width as u32,
-                        context.frame_layout.frame_height as u32,
-                    ),
-                )
+                let mut config = crate::config::CoreConfig::default();
+                config.render.standard.mp4.style.HIT_ANIMATIONS = true;
+                let source = crate::config::with_config(Arc::new(config), || {
+                    prepare(
+                        &beatmap,
+                        prepared,
+                        Arc::new(gameplay),
+                        None,
+                        (
+                            context.frame_layout.frame_width as u32,
+                            context.frame_layout.frame_height as u32,
+                        ),
+                    )
+                })
                 .unwrap();
-                // 检查物件的白色外环，HUD、光标和判定粒子不属于 note 主体。
+                // 只检查打击圈的渐变外环，排除滑条球、HUD 与判定粒子。
                 for time in [1000, 1001, 1040, 1080, 1119] {
                     let scene = source.render(time).unwrap();
                     let has_head = scene.commands.iter().any(|command| matches!(command,
-                        DrawCommand::Ring { center: point, radius: r, color, .. }
-                        if *point == [center.0 as f32, center.1 as f32] && *r == radius && color[3] > 0
+                        DrawCommand::GradientRing { center: point, inner_radius, colors, .. }
+                        if *point == [center.0 as f32, center.1 as f32] && *inner_radius > 0.0 && colors[0][3] > 0
                     ));
                     assert_eq!(
                         has_head, visible,

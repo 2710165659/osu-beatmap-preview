@@ -108,11 +108,7 @@ pub(super) fn render_grid(
                             .MS_PER_IMAGE
             })
             .collect();
-        let visible_groups = build_visible_indexes_by_snapshot(
-            &context.hit_objects,
-            &snapshot_times,
-            &context.settings,
-        );
+        let visible_groups = build_visible_indexes_by_snapshot(context, &snapshot_times);
         let unit_height = context.frame_layout.frame_height
             + standard_png_sizing.INFO_MARGIN_TOP
             + standard_png_sizing.INFO_MARGIN_BOTTOM;
