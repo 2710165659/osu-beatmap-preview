@@ -172,7 +172,7 @@ fn late_judgement_survives_nominal_culling_and_failure_uses_preview_lifetime() {
     use crate::render::scene::DrawCommand;
 
     let mut config = crate::config::CoreConfig::default();
-    config.render.standard.mp4.style.POST_HIT_FADE_MS = 640;
+    config.render.standard.mp4.style.HIT_ANIMATIONS = true;
     crate::config::with_config(Arc::new(config), || {
         for failure in [None, Some(1200.0)] {
             let (beatmap, prepared, mut gameplay, context) = mod_fixture(serde_json::json!([]));
@@ -184,7 +184,7 @@ fn late_judgement_survives_nominal_culling_and_failure_uses_preview_lifetime() {
                 &mut RenderCache::default(),
                 &prepared,
                 &gameplay,
-                1980,
+                1720,
                 &[],
                 &plan,
                 None,
@@ -202,11 +202,12 @@ fn late_judgement_survives_nominal_culling_and_failure_uses_preview_lifetime() {
             )
             .unwrap();
             // 此时按谱面时间播放的动画已结束，延迟判定的动画仍在进行。
-            let scene = source.render(1980).unwrap();
-            let radius = context.frame_circle_diameter as f32 / 2.0;
+            let scene = source.render(1720).unwrap();
+            let center = to_frame_point(100.0, 100.0, &context.frame_layout);
             let has_head = scene.commands.iter().any(|command| {
                 matches!(command,
-                    DrawCommand::Ring { radius: r, color, .. } if *r == radius && color[3] > 0
+                    DrawCommand::GradientRing { center: point, inner_radius, colors, .. }
+                    if *point == [center.0 as f32, center.1 as f32] && *inner_radius > 0.0 && colors[0][3] > 0
                 )
             });
             assert_eq!(has_head, failure.is_none());

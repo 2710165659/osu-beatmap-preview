@@ -68,8 +68,7 @@ pub(crate) fn render_standard_video(
     let snapshot_times: Vec<i64> = (0..frame_count)
         .map(|frame_index| frame_time_ms(start, frame_index, speed, fps))
         .collect();
-    let visible_indexes =
-        build_visible_indexes_by_snapshot(&context.hit_objects, &snapshot_times, &context.settings);
+    let visible_indexes = build_visible_indexes_by_snapshot(&context, &snapshot_times);
     // 视频背景在最终 16:9 画布上统一处理；playfield 只提供透明对象层，
     // 避免同一张图在 playfield 和画布中被分别缩放、裁剪。背景视频同样
     // 垫在画布上，因此只要玩法层之下还有内容要透出（背景素材或故事板的

@@ -52,6 +52,7 @@ pub(crate) trait OverlayCanvas {
     fn fill_rect_size(&mut self, x: i64, y: i64, w: i64, h: i64, color: [u8; 4]);
     /// 填充圆盘；供偏移条的中心标记和反馈效果共用。
     fn blend_circle(&mut self, cx: f64, cy: f64, radius: f64, color: [u8; 4]);
+    fn gradient_ring(&mut self, center: (f64, f64), radius: f64, inner: f64, colors: [[u8; 4]; 2]);
     fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]);
     /// 混合绘制单段直线，用于判定条的刻度与平均偏移标记。
     fn blend_line(&mut self, x: f64, y: f64, tx: f64, ty: f64, width: f64, color: [u8; 4]);
@@ -93,6 +94,9 @@ pub(crate) trait OverlayCanvas {
     }
 }
 impl OverlayCanvas for Img {
+    fn gradient_ring(&mut self, center: (f64, f64), radius: f64, inner: f64, colors: [[u8; 4]; 2]) {
+        self.gradient_ring_aa(center.0, center.1, radius, inner, colors);
+    }
     fn skin_sprite(&mut self, sprite: &SkinSprite, spec: SpriteSpec) {
         crate::render::skin::draw_cpu(self, sprite, spec, None);
     }
@@ -156,6 +160,10 @@ impl<'a> SkinnedImg<'a> {
 }
 
 impl OverlayCanvas for SkinnedImg<'_> {
+    fn gradient_ring(&mut self, center: (f64, f64), radius: f64, inner: f64, colors: [[u8; 4]; 2]) {
+        self.image
+            .gradient_ring_aa(center.0, center.1, radius, inner, colors);
+    }
     fn skin(&self) -> Option<&Arc<Skin>> {
         self.skin
     }
@@ -201,6 +209,14 @@ impl OverlayCanvas for SkinnedImg<'_> {
     }
 }
 impl OverlayCanvas for FrameSceneBuilder {
+    fn gradient_ring(&mut self, center: (f64, f64), radius: f64, inner: f64, colors: [[u8; 4]; 2]) {
+        self.gradient_ring(
+            [center.0 as f32, center.1 as f32],
+            radius as f32,
+            inner as f32,
+            colors,
+        );
+    }
     fn ring(&mut self, center: [f32; 2], radius: f32, thickness: f32, color: [u8; 4]) {
         self.ring(center, radius, thickness, color);
     }

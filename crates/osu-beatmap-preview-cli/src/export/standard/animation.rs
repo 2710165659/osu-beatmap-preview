@@ -110,13 +110,7 @@ fn render_standard_segment_gif(
         .collect();
     let segment_visible_indexes: Vec<Vec<Vec<usize>>> = segment_snapshot_times
         .iter()
-        .map(|snapshot_times| {
-            build_visible_indexes_by_snapshot(
-                &context.hit_objects,
-                snapshot_times,
-                &context.settings,
-            )
-        })
+        .map(|snapshot_times| build_visible_indexes_by_snapshot(&context, snapshot_times))
         .collect();
 
     // 每线程独立渲染缓存，避免并行 render_frame 调用在同一 Mutex 后串行化。

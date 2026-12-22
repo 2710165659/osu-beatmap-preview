@@ -30,7 +30,7 @@ impl ReplayRenderPlan {
     ) -> Self {
         let intervals = context.hit_objects.iter().enumerate().map(|(id, object)| {
             // 裁剪是绘制寿命的上界；真实判定可把圆圈或滑条头保留到名义结束之后。
-            let head_duration = context.settings.post_hit_fade_ms;
+            let head_duration = context.settings.max_head_lifetime(object.hit_type & 2 != 0);
             let nominal = visible_end_time(object, head_duration)
                 .max(prepared.objects[id].end.ceil() as i64 + SLIDER_FADE_OUT_MS);
             let end = gameplay.objects[id].head.map_or(nominal, |(time, result)| {
