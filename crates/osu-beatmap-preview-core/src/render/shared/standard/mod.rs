@@ -2,6 +2,7 @@
 
 pub(crate) mod animation;
 pub mod appearance;
+pub(crate) mod circle;
 #[cfg(feature = "replay")]
 pub mod replay;
 pub mod style;

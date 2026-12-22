@@ -748,7 +748,7 @@ pub fn build_visible_indexes_by_snapshot(
     let mut visible_ends: Vec<(i64, usize)> = hit_objects
         .iter()
         .enumerate()
-        .map(|(i, o)| (visible_end_time(o, settings), i))
+        .map(|(i, o)| (visible_end_time(o, settings.post_hit_fade_ms), i))
         .collect();
     visible_ends.sort_unstable();
 
@@ -788,7 +788,7 @@ impl VisibleIndexCache {
                 hit_objects.iter().enumerate().map(|(id, object)| {
                     (
                         object.start_time - settings.preempt_ms,
-                        visible_end_time(object, settings),
+                        visible_end_time(object, settings.post_hit_fade_ms),
                         id,
                     )
                 }),
@@ -801,18 +801,16 @@ impl VisibleIndexCache {
     }
 }
 
-pub fn visible_end_time(hit_object: &StandardHitObject, settings: &RenderSettings) -> i64 {
-    if hit_object.hit_type & 2 != 0 {
-        return hit_object.end_time
-            + crate::render::cpu::modes::standard::constants::SLIDER_FADE_OUT_MS;
-    }
+pub(crate) fn visible_end_time(hit_object: &StandardHitObject, head_duration: i64) -> i64 {
     if hit_object.hit_type & 8 != 0 {
-        return hit_object.end_time
-            + crate::render::cpu::modes::standard::constants::SPINNER_FADE_OUT_MS;
+        return hit_object.end_time + standard_constants::SPINNER_FADE_OUT_MS;
     }
-    hit_object
-        .start_time
-        .saturating_add(settings.post_hit_fade_ms)
+    let head_end = hit_object.start_time.saturating_add(head_duration);
+    if hit_object.hit_type & 2 != 0 {
+        head_end.max(hit_object.end_time + standard_constants::SLIDER_FADE_OUT_MS)
+    } else {
+        head_end
+    }
 }
 
 // ——— 坐标变换 ———

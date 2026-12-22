@@ -9,131 +9,17 @@ use crate::render::cpu::modes::standard::slider::{
 use crate::render::cpu::modes::standard::spinner;
 use crate::render::scene::SceneRect;
 use crate::render::shared::draw::OverlayCanvas;
+use crate::render::shared::standard::circle::{circle_scale, scaled_size, CIRCLE_BASE_DIAMETER};
 use crate::render::skin::centered;
-use crate::skin::{Skin, SkinAnimationMode, SkinSprite};
+use crate::skin::{Skin, SkinAnimationMode};
 
-const CIRCLE_BASE_DIAMETER: f32 = 128.0;
 const DEFAULT_FPS: f64 = 60.0;
-
-#[derive(Clone, Copy)]
-pub(crate) enum CircleKind {
-    HitCircle,
-    SliderStart,
-}
-
-fn circle_scale(context: &RenderContext) -> f32 {
-    context.frame_circle_diameter as f32 / CIRCLE_BASE_DIAMETER
-}
-
-fn scaled_size(sprite: &SkinSprite, scale: f32) -> [f32; 2] {
-    let [w, h] = sprite.logical_size();
-    [w * scale, h * scale]
-}
 
 fn animation_fps(skin: &Skin) -> f64 {
     skin.config
         .general
         .animation_framerate
         .unwrap_or(DEFAULT_FPS)
-}
-
-pub(crate) fn draw_circle_base_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    kind: CircleKind,
-    center: (f64, f64),
-    color: [u8; 3],
-    alpha: u8,
-) -> bool {
-    let std = &skin.standard;
-    let circle = match kind {
-        CircleKind::HitCircle => std.hit_circle.as_ref(),
-        CircleKind::SliderStart => std.slider_start_circle.as_ref().or(std.hit_circle.as_ref()),
-    };
-    let Some(circle) = circle else {
-        return false;
-    };
-    let mut spec = centered(
-        [center.0 as f32, center.1 as f32],
-        scaled_size(circle, circle_scale(context)),
-    );
-    spec.color = [color[0], color[1], color[2], alpha];
-    scene.skin_sprite(circle, spec);
-    true
-}
-
-pub(crate) fn draw_circle_overlay_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    kind: CircleKind,
-    center: (f64, f64),
-    alpha: u8,
-) {
-    let std = &skin.standard;
-    let overlay = match kind {
-        CircleKind::HitCircle => std.hit_circle_overlay.as_ref(),
-        CircleKind::SliderStart => std
-            .slider_start_circle_overlay
-            .as_ref()
-            .or(std.hit_circle_overlay.as_ref()),
-    };
-    let Some(overlay) = overlay else {
-        return;
-    };
-    let mut spec = centered(
-        [center.0 as f32, center.1 as f32],
-        scaled_size(overlay, circle_scale(context)),
-    );
-    spec.color = [255, 255, 255, alpha];
-    scene.skin_sprite(overlay, spec);
-}
-
-pub(crate) fn draw_digits_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    number: u32,
-    center: (f64, f64),
-    alpha: u8,
-) -> bool {
-    let mut digits = [0u8; 10];
-    let mut count = 0usize;
-    let mut value = number;
-    loop {
-        digits[count] = (value % 10) as u8;
-        count += 1;
-        value /= 10;
-        if value == 0 {
-            break;
-        }
-    }
-
-    let scale = circle_scale(context) * 0.8;
-    let mut glyphs: [Option<(&SkinSprite, [f32; 2])>; 10] = [None; 10];
-    let mut total_width = 0.0f32;
-    for index in 0..count {
-        let digit = digits[count - 1 - index] as usize;
-        let Some(sprite) = skin.standard.hit_circle_digits[digit].as_ref() else {
-            return false;
-        };
-        let size = scaled_size(sprite, scale);
-        total_width += size[0];
-        glyphs[index] = Some((sprite, size));
-    }
-
-    let overlap = skin.config.fonts.hit_circle_overlap as f32 * scale;
-    total_width -= overlap * (count.saturating_sub(1)) as f32;
-    let mut x = center.0 as f32 - total_width * 0.5;
-    let y = center.1 as f32;
-    for (sprite, size) in glyphs[..count].iter().flatten().copied() {
-        let mut spec = centered([x + size[0] * 0.5, y], size);
-        spec.color = [255, 255, 255, alpha];
-        scene.skin_sprite(sprite, spec);
-        x += size[0] - overlap;
-    }
-    true
 }
 
 pub(crate) fn draw_approach_skin(

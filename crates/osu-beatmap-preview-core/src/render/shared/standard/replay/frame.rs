@@ -1,5 +1,6 @@
 //! 回放帧的有序绘制计划；索引预计算，逐帧借用查询，不分配物件列表。
 
+use super::super::circle::HeadState;
 use crate::gameplay::timeline::GameplayTimeline;
 use crate::model::BreakPeriod;
 use crate::render::cpu::modes::standard::{alpha, constants::SLIDER_FADE_OUT_MS, context::*};
@@ -14,8 +15,8 @@ pub struct ReplayRenderPlan {
 pub(crate) trait ReplayDrawTarget {
     fn smoke(&mut self, smoke: &super::ReplaySmoke);
     fn follow_points(&mut self);
-    fn circle(&mut self, id: usize, position: (f64, f64), opacity: f64);
-    fn slider(&mut self, id: usize, head_opacity: Option<f64>, tracking: bool);
+    fn circle(&mut self, id: usize, position: (f64, f64), state: HeadState);
+    fn slider(&mut self, id: usize, head: Option<HeadState>, tracking: bool);
     fn spinner(&mut self, id: usize, rotation: Option<(f64, f64, f64)>);
     fn approach_circle(&mut self, id: usize);
     fn break_overlay(&mut self, index: usize, period: &BreakPeriod);
@@ -29,10 +30,12 @@ impl ReplayRenderPlan {
     ) -> Self {
         let intervals = context.hit_objects.iter().enumerate().map(|(id, object)| {
             // 裁剪是绘制寿命的上界；真实判定可把圆圈或滑条头保留到名义结束之后。
-            let nominal = (prepared.objects[id].end.ceil() as i64).max(object.start_time)
-                + SLIDER_FADE_OUT_MS;
-            let end = gameplay.objects[id].head.map_or(nominal, |(time, _)| {
-                nominal.max(time.ceil() as i64 + SLIDER_FADE_OUT_MS)
+            let head_duration = context.settings.post_hit_fade_ms;
+            let nominal = visible_end_time(object, head_duration)
+                .max(prepared.objects[id].end.ceil() as i64 + SLIDER_FADE_OUT_MS);
+            let end = gameplay.objects[id].head.map_or(nominal, |(time, result)| {
+                let duration = if result.is_hit() { head_duration } else { 100 };
+                nominal.max(time.ceil() as i64 + duration)
             });
             (object.start_time - context.settings.preempt_ms, end, id)
         });
@@ -98,8 +101,8 @@ impl ReplayFrame<'_> {
                 target.spinner(id, rotation);
             } else if object.hit_type & 2 != 0 {
                 super::slider::data(context, prepared, id);
-                let opacity = (!failed).then(|| {
-                    head_alpha(
+                let head = (!failed).then(|| {
+                    head_state(
                         context,
                         object.start_time,
                         state.head,
@@ -108,23 +111,18 @@ impl ReplayFrame<'_> {
                         prepared.od,
                     )
                 });
-                target.slider(id, opacity, failed || state.tracking_at(time as f64));
+                target.slider(id, head, failed || state.tracking_at(time as f64));
             } else if !context.settings.traceable {
-                let (position, opacity) = if failed {
+                let (position, head) = if failed {
                     (
                         stacked_position(object, &context.settings),
-                        alpha::object_alpha(
-                            object.start_time,
-                            object.start_time,
-                            time,
-                            &context.settings,
-                        ),
+                        HeadState::preview(object.start_time, time, &context.settings),
                     )
                 } else {
                     let p = prepared.objects[id].position;
                     (
                         (f64::from(p[0]), f64::from(p[1])),
-                        head_alpha(
+                        head_state(
                             context,
                             object.start_time,
                             state.head,
@@ -134,7 +132,7 @@ impl ReplayFrame<'_> {
                         ),
                     )
                 };
-                target.circle(id, position, opacity);
+                target.circle(id, position, head);
             }
         }
         for id in self.plan.visibility.at(time) {
@@ -156,19 +154,21 @@ impl ReplayFrame<'_> {
 }
 
 /// 回放判定控制消退时间，物件主体仍受 Mod 可见性约束；Miss 的掉落和文字由反馈层绘制。
-pub(crate) fn head_alpha(
+pub(crate) fn head_state(
     context: &RenderContext,
     start: i64,
     judgement: Option<(f64, crate::gameplay::events::HitResult)>,
     time: i64,
     fade_early: bool,
     od: f64,
-) -> f64 {
-    let alpha = match judgement.filter(|j| j.0 <= time as f64) {
-        Some((hit, result)) => (1.0
-            - (time as f64 - hit) / if result.is_hit() { 120.0 } else { 100.0 })
-        .clamp(0.0, 1.0),
-        None => alpha::normal_object_alpha(start, time.max(start), time, &context.settings),
+) -> HeadState {
+    let (alpha, hit_age) = match judgement.filter(|j| j.0 <= time as f64) {
+        Some((hit, result)) if result.is_hit() => (1.0, Some(time as f64 - hit)),
+        Some((hit, _)) => ((1.0 - (time as f64 - hit) / 100.0).clamp(0.0, 1.0), None),
+        None => (
+            alpha::normal_object_alpha(start, time.max(start), time, &context.settings),
+            None,
+        ),
     };
     // 命中或漏判的消退动画不能重置 HD 透明度；圆圈与滑条头继续使用普通预览的消隐时间轴。
     // 仅隐藏接近圈的 HD 设置和 TC 不隐藏物件主体，仍保留原有判定淡出。
@@ -176,11 +176,16 @@ pub(crate) fn head_alpha(
         && !context.settings.traceable
         && !context.settings.hidden_only_approach
     {
-        alpha.min(alpha::object_alpha(start, start, time, &context.settings))
+        alpha.min(alpha::hidden_object_alpha(
+            start,
+            start,
+            time,
+            &context.settings,
+        ))
     } else {
         alpha
     };
-    if fade_early && judgement.is_none_or(|(hit, result)| hit > time as f64 || !result.is_hit()) {
+    let opacity = if fade_early && hit_age.is_none() {
         // 官方 CL 从 100 窗结束开始淡出，在 50 窗结束时完全透明；命中后的动画独立。
         let windows = crate::replay::calculate::standard::circle::windows(od);
         alpha.min(
@@ -188,5 +193,6 @@ pub(crate) fn head_alpha(
         )
     } else {
         alpha
-    }
+    };
+    HeadState { opacity, hit_age }
 }
