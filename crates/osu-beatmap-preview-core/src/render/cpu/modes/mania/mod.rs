@@ -2,10 +2,9 @@
 //! 移植自 beatmap_preview/mania/{renderer,gif_renderer,skin,config}.py。
 
 pub mod animation;
-pub mod constants;
+pub use crate::render::shared::mania::{constants, utils};
 pub mod hit_flash;
 pub mod png;
-pub mod skin;
-pub mod utils;
+pub use crate::render::shared::mania::config as skin;
 
 pub use utils::*;

@@ -4,26 +4,25 @@ use crate::{
     processing::timeline::TimeAxis,
     render::{
         canvas::{Img, Rgba},
-        cpu::modes::mania::{
-            animation::*, build_sv_changes, darken, format_sv_label, is_native_mania, lane_palette,
-            skin::load_mania_skin_config,
-        },
+        cpu::modes::mania::animation::draw_segment_background,
         geometry::{scale_px, OutputFormat, PixelRect, MANIA_PLAYFIELD_HEIGHT},
         scene::FrameSceneBuilder,
-        shared::mania::notes::NoteColors,
+        shared::mania::{
+            activity::LaneActivity,
+            animation::*,
+            config::load_mania_skin_config,
+            layout::ManiaResolvedSkin,
+            notes::NoteColors,
+            scroll::*,
+            stage::{draw_barlines, draw_judgement_scene, draw_stage_background, StageFrame},
+            utils::{build_sv_changes, darken, format_sv_label, is_native_mania, lane_palette},
+        },
         shared::replay::{
             font::ArgonFont,
             hud::{self, HudLayout, HudVisuals},
             overlay::{OverlayCanvas, SkinnedImg},
         },
         visibility::{ManiaHidden, VisibilityTimeline},
-        wgpu::modes::mania::{
-            layout::{LaneActivity, ManiaResolvedSkin},
-            skin::{
-                draw_barlines, draw_judgement_scene, draw_keys, draw_lighting_effects,
-                draw_note_scene, draw_stage_background, draw_stage_foreground,
-            },
-        },
     },
     replay::preparation::mania::PreparedMania,
     skin::Skin,
@@ -138,7 +137,7 @@ impl ReplayRenderPlan {
                 )
             };
         let track = if resolved_skin.is_some() {
-            // 皮肤路径直接按舞台组件绘制, 不使用预烘焙底图, 避免外部列宽触发超大分配.
+            // 皮肤路径直接按舞台组件绘制，不使用预烘焙底图，避免外部列宽触发超大分配。
             Img::new(1, 1, [0; 4])
         } else {
             let mut track = Img::new(
@@ -176,7 +175,7 @@ impl ReplayRenderPlan {
         let scroll_speed = if format == OutputFormat::Gif {
             config.render.mania.gif.style.SCROLL_SPEED
         } else {
-            crate::render::cpu::modes::mania::constants::DEFAULT_SCROLL_SPEED
+            crate::render::shared::mania::constants::DEFAULT_SCROLL_SPEED
         };
         let time_range = compute_time_range(
             prepared.mods.settings.speed_multiplier,
@@ -388,71 +387,63 @@ impl ReplayRenderPlan {
             .gameplay
             .input_at(time as f64)
             .map_or(0, |input| input.keys);
-        if resolved.keys_under_notes {
-            draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
-        }
-
         let (lo, hi) = visible_pos_window(pos, l, self.pixels_per_unit, self.max_hold);
         let hidden = (self.prepared.mods.fade_in || self.prepared.mods.settings.hidden)
             .then(|| mania_note_cover(&self.visibility, time, l, self.prepared.mods.fade_in));
-        for id in self.starts.partition_point(|&p| p < lo)..self.starts.len() {
-            if self.starts[id] > hi {
-                break;
-            }
-            let source = &self.prepared.objects[id];
-            let state = &self.gameplay.objects[id];
-            let Some(opacity) = note_opacity(state, time as f64) else {
-                continue;
-            };
-            let lane = source.lane as usize;
-            let alpha = (255.0 * opacity).round() as u8;
-            let mut color = self.palette[lane];
-            color[3] = alpha;
-            let mut tint = [255, 255, 255, alpha];
-            let start = self.starts[id];
-            let head = if source.is_long_note {
-                let visual = &self.holds[id];
-                color = visual.dim(color, time as f64);
-                tint = visual.dim(tint, time as f64);
-                visual.head_position(state, start, pos, time as f64)
-            } else {
-                start
-            };
-            draw_note_scene(
-                scene,
-                skin,
-                resolved,
-                lane,
-                source,
-                resolved.note_position(start, head, self.ends[id], pos, self.pixels_per_unit),
-                NoteColors {
-                    tint,
-                    head: color,
-                    body: shade(color),
-                },
-                hidden.as_ref(),
-                time as f64,
-            );
-        }
-
-        for (position, sprite) in &self.sv_labels {
-            let y = resolved.y_at(*position, pos, self.pixels_per_unit);
-            if (l.playfield_top..=l.playfield_top + l.playfield_height).contains(&y) {
-                scene.shared_sprite(
-                    sprite,
-                    (l.playfield_left - l.sv_info_margin_left + l.sv_label_inset).max(0),
-                    y - i64::from(sprite.h) / 2,
+        let stage = StageFrame {
+            skin,
+            resolved,
+            palette: &self.palette,
+            time_ms: time as f64,
+            hidden: hidden.as_ref(),
+            activity: self.activity.as_ref(),
+        };
+        let drawn_lighting = stage.draw(scene, Some(pressed_mask), |scene| {
+            for id in self.starts.partition_point(|&p| p < lo)..self.starts.len() {
+                if self.starts[id] > hi {
+                    break;
+                }
+                let source = &self.prepared.objects[id];
+                let state = &self.gameplay.objects[id];
+                let Some(opacity) = note_opacity(state, time as f64) else {
+                    continue;
+                };
+                let lane = source.lane as usize;
+                let alpha = (255.0 * opacity).round() as u8;
+                let mut color = self.palette[lane];
+                color[3] = alpha;
+                let mut tint = [255, 255, 255, alpha];
+                let start = self.starts[id];
+                let head = if source.is_long_note {
+                    let visual = &self.holds[id];
+                    color = visual.dim(color, time as f64);
+                    tint = visual.dim(tint, time as f64);
+                    visual.head_position(state, start, pos, time as f64)
+                } else {
+                    start
+                };
+                stage.note(
+                    scene,
+                    source,
+                    resolved.note_position(start, head, self.ends[id], pos, self.pixels_per_unit),
+                    NoteColors {
+                        tint,
+                        head: color,
+                        body: shade(color),
+                    },
                 );
             }
-        }
 
-        if !resolved.keys_under_notes {
-            draw_keys(scene, skin, resolved, pressed_mask, &self.palette, true);
-        }
-
-        draw_stage_foreground(scene, skin, resolved);
-        let drawn_lighting = self.activity.as_ref().is_some_and(|activity| {
-            draw_lighting_effects(scene, skin, resolved, activity, time as f64)
+            for (position, sprite) in &self.sv_labels {
+                let y = resolved.y_at(*position, pos, self.pixels_per_unit);
+                if (l.playfield_top..=l.playfield_top + l.playfield_height).contains(&y) {
+                    scene.shared_sprite(
+                        sprite,
+                        (l.playfield_left - l.sv_info_margin_left + l.sv_label_inset).max(0),
+                        y - i64::from(sprite.h) / 2,
+                    );
+                }
+            }
         });
         if !drawn_lighting {
             if let Some(effects) = &self.hit_effects {

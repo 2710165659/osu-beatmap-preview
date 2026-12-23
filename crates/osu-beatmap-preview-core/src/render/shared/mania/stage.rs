@@ -1,4 +1,4 @@
-//! Mania 皮肤绘制辅助 (共享 OverlayCanvas, 供 WGPU 场景与 CPU 画布复用).
+//! Mania 舞台、按键与打击光效的共享绘制。
 
 #[cfg(feature = "replay")]
 use crate::gameplay::events::HitResult;
@@ -11,7 +11,8 @@ use crate::render::skin::centered;
 use crate::render::visibility::ManiaHidden;
 use crate::skin::{ManiaColumnAssets, Skin, SkinAnimation, SkinAnimationMode, SkinSprite};
 
-use super::layout::{LaneActivity, ManiaResolvedSkin, LIGHTING_N_DURATION_MS};
+use super::activity::{LaneActivity, LIGHTING_N_DURATION_MS};
+use super::layout::ManiaResolvedSkin;
 
 fn column_assets(skin: &Skin, lane: usize) -> Option<&ManiaColumnAssets> {
     skin.mania.columns.get(lane)
@@ -72,7 +73,7 @@ pub(crate) fn draw_stage_background(
     let lane_left = left + l.left_panel_width;
     let lane_right = lane_left + l.lane_area_width;
 
-    // 先铺轨道区域底色, 仅含 HUD 皮肤或存在列间距时仍与无皮肤回退一致.
+    // 先铺轨道区域底色，仅含 HUD 皮肤或存在列间距时仍与无皮肤回退一致。
     scene.fill_rect_size(
         lane_left,
         top,
@@ -193,7 +194,7 @@ pub(crate) fn draw_stage_background(
 }
 
 /// 舞台前景盖住音符与按键，判定和打击光效仍绘制在上层。
-pub(crate) fn draw_stage_foreground(
+fn draw_stage_foreground(
     scene: &mut impl OverlayCanvas,
     skin: &Skin,
     resolved: &ManiaResolvedSkin,
@@ -217,8 +218,8 @@ pub(crate) fn draw_stage_foreground(
     scene.skin_sprite(sprite, spec);
 }
 
-/// 绘制各列按键 (抬起/按下) 以及按下时的 `stage_light`.
-pub(crate) fn draw_keys(
+/// 绘制各列按键 (抬起/按下) 以及按下时的 `stage_light`。
+fn draw_keys(
     scene: &mut impl OverlayCanvas,
     skin: &Skin,
     resolved: &ManiaResolvedSkin,
@@ -280,7 +281,7 @@ pub(crate) fn draw_keys(
 
         if let Some(sprite) = key_sprite {
             let [_, sh] = sprite.logical_size();
-            // 按键仅横向铺满列宽, 纵向使用皮肤贴图的 768 基准而非 ini 的 480 坐标.
+            // 按键仅横向铺满列宽，纵向使用皮肤贴图的 768 基准而非 ini 的 480 坐标。
             let h = sh * (l.playfield_height as f32 / 768.0);
             let (y, origin_y, size_h) = if resolved.upside_down {
                 let flip = if resolved.key_flip_when_upside_down {
@@ -331,45 +332,8 @@ fn cover_alpha(
     }
 }
 
-/// 将滚动舞台坐标和可见性传给共享的音符绘制逻辑。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_note_scene(
-    scene: &mut impl OverlayCanvas,
-    skin: &Skin,
-    resolved: &ManiaResolvedSkin,
-    lane: usize,
-    object: &crate::model::ManiaHitObject,
-    pos: NotePosition,
-    colors: NoteColors,
-    hidden: Option<&ManiaHidden>,
-    time_ms: f64,
-) {
-    let l = &resolved.layout;
-    let clip = SceneRect {
-        x: (l.playfield_left + l.left_panel_width + l.column_left_offsets[lane]) as f32,
-        y: l.playfield_top as f32,
-        width: l.column_widths[lane] as f32,
-        height: l.playfield_height as f32,
-    };
-    let held_ms = if Some(pos.start) != pos.head {
-        time_ms - object.start_time as f64
-    } else {
-        0.0
-    };
-    let parts = NoteParts::new(
-        column_assets(skin, lane),
-        object.is_long_note,
-        time_ms,
-        resolved.anim_fps,
-        held_ms,
-    );
-    resolved.notes[lane].draw(scene, clip, &parts, pos, colors, |y, a| {
-        cover_alpha(hidden, resolved, y, a)
-    });
-}
-
-/// 统一绘制所有列的 `LightingN` 与 `LightingL`; 若皮肤未提供任一光效则返回 `false`.
-pub(crate) fn draw_lighting_effects(
+/// 统一绘制所有列的 `LightingN` 与 `LightingL`，若皮肤未提供任一光效则返回 `false`。
+fn draw_lighting_effects(
     scene: &mut impl OverlayCanvas,
     skin: &Skin,
     resolved: &ManiaResolvedSkin,
@@ -450,7 +414,7 @@ fn draw_lighting_l(
     scene.skin_sprite(sprite, spec);
 }
 
-/// 绘制 Mania 专属判定动画; 若当前判定无皮肤素材返回 `false`, 由调用方回退默认绘制.
+/// 绘制 Mania 专属判定动画，若当前判定无皮肤素材返回 `false`，由调用方回退默认绘制。
 #[cfg(feature = "replay")]
 pub(crate) fn draw_judgement_scene(
     scene: &mut impl OverlayCanvas,
@@ -493,4 +457,134 @@ pub(crate) fn draw_judgement_scene(
     spec.color = [255, 255, 255, alpha];
     scene.skin_sprite(sprite, spec);
     true
+}
+
+/// 同一帧的按键、音符、遮挡层和光效必须使用同一份布局和时间。
+pub(crate) struct StageFrame<'a> {
+    pub skin: &'a Skin,
+    pub resolved: &'a ManiaResolvedSkin,
+    pub palette: &'a [Rgba],
+    pub time_ms: f64,
+    pub hidden: Option<&'a ManiaHidden>,
+    pub activity: Option<&'a LaneActivity>,
+}
+
+impl StageFrame<'_> {
+    /// 回放提供实际输入，普通预览由物件时间轴推算按键。
+    pub fn draw<C: OverlayCanvas>(
+        &self,
+        scene: &mut C,
+        input: Option<u32>,
+        notes: impl FnOnce(&mut C),
+    ) -> bool {
+        let pressed =
+            input.unwrap_or_else(|| self.activity.map_or(0, |a| a.pressed_mask(self.time_ms)));
+        let keys = |scene: &mut C| {
+            draw_keys(
+                scene,
+                self.skin,
+                self.resolved,
+                pressed,
+                self.palette,
+                input.is_some(),
+            )
+        };
+        if self.resolved.keys_under_notes {
+            keys(scene);
+        }
+        notes(scene);
+        if !self.resolved.keys_under_notes {
+            keys(scene);
+        }
+        draw_stage_foreground(scene, self.skin, self.resolved);
+        self.activity.is_some_and(|a| {
+            draw_lighting_effects(scene, self.skin, self.resolved, a, self.time_ms)
+        })
+    }
+
+    pub fn note(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        object: &crate::model::ManiaHitObject,
+        pos: NotePosition,
+        colors: NoteColors,
+    ) {
+        let resolved = self.resolved;
+        let lane = (object.lane.max(0) as usize).min(resolved.notes.len() - 1);
+        let l = &resolved.layout;
+        let clip = SceneRect {
+            x: (l.playfield_left + l.left_panel_width + l.column_left_offsets[lane]) as f32,
+            y: l.playfield_top as f32,
+            width: l.column_widths[lane] as f32,
+            height: l.playfield_height as f32,
+        };
+        let held_ms = if Some(pos.start) != pos.head {
+            self.time_ms - object.start_time as f64
+        } else {
+            0.0
+        };
+        let parts = NoteParts::new(
+            column_assets(self.skin, lane),
+            object.is_long_note,
+            self.time_ms,
+            resolved.anim_fps,
+            held_ms,
+        );
+        resolved.notes[lane].draw(scene, clip, &parts, pos, colors, |y, a| {
+            cover_alpha(self.hidden, resolved, y, a)
+        });
+    }
+
+    pub fn preview(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        objects: &[crate::model::ManiaHitObject],
+        starts: &[f64],
+        ends: &[f64],
+        hold_colors: &[Rgba],
+        scroll: ScrollPosition,
+    ) -> bool {
+        let resolved = self.resolved;
+        let (lo, hi) = super::scroll::visible_pos_window(
+            scroll.position,
+            &resolved.layout,
+            scroll.pixels_per_unit,
+            scroll.max_hold,
+        );
+        self.draw(scene, None, |scene| {
+            for i in starts.partition_point(|&p| p < lo)..objects.len() {
+                let start = starts[i];
+                if start > hi {
+                    break;
+                }
+                let object = &objects[i];
+                if self.time_ms >= object.end_time as f64 {
+                    continue;
+                }
+                let lane = (object.lane.max(0) as usize).min(self.palette.len() - 1);
+                self.note(
+                    scene,
+                    object,
+                    resolved.note_position(
+                        start,
+                        start.max(scroll.position),
+                        ends[i],
+                        scroll.position,
+                        scroll.pixels_per_unit,
+                    ),
+                    NoteColors {
+                        tint: [255; 4],
+                        head: self.palette[lane],
+                        body: hold_colors[lane],
+                    },
+                );
+            }
+        })
+    }
+}
+
+pub(crate) struct ScrollPosition {
+    pub position: f64,
+    pub pixels_per_unit: f64,
+    pub max_hold: f64,
 }

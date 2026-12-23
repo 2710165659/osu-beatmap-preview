@@ -1,21 +1,17 @@
-//! Mania 皮肤布局合并, 坐标换算与按列打击时间轴.
+//! Mania 皮肤配置合并、列布局和舞台坐标换算。
 
 use std::sync::Arc;
 
+use super::animation::{build_video_layout, AnimationLayout};
+use super::config::ManiaSkinConfig;
+use super::scroll::compute_time_range;
 use crate::render::canvas::Rgba;
-use crate::render::cpu::modes::mania::animation::{
-    build_video_layout, compute_time_range, AnimationLayout,
-};
-use crate::render::cpu::modes::mania::skin::ManiaSkinConfig;
 use crate::render::geometry::{scale_px, OutputFormat};
 use crate::render::shared::mania::notes::{NotePosition, NoteStyle};
 use crate::skin::Skin;
 
 const DEFAULT_ANIM_FPS: f64 = 60.0;
-pub(crate) const LIGHTING_N_DURATION_MS: f64 = 200.0;
-const PREVIEW_KEY_PRESS_MS: f64 = 80.0;
-
-/// 合并外部 `skin.ini`, 项目配置与默认值后的 Mania 运行时布局与配色.
+/// 合并外部 `skin.ini`，项目配置与默认值后的 Mania 运行时布局与配色。
 pub(crate) struct ManiaResolvedSkin {
     pub layout: AnimationLayout,
     pub hit_position: f64,
@@ -42,7 +38,7 @@ pub(crate) struct ManiaResolvedSkin {
     pub lighting_l_widths: Vec<Option<f32>>,
     pub light_fps: f64,
     pub anim_fps: f64,
-    /// 480 高逻辑坐标到输出像素的比例.
+    /// 480 高逻辑坐标到输出像素的比例。
     pub unit_scale: f32,
 }
 
@@ -107,7 +103,7 @@ impl ManiaResolvedSkin {
             layout.image_height = height.into();
         }
 
-        // 未配置皮肤 HitPosition 时才为 HUD 预留底部空间, 避免裁切皮肤按键底部或强行抬高判定线.
+        // 未配置皮肤 HitPosition 时才为 HUD 预留底部空间，避免裁切皮肤按键底部或强行抬高判定线。
         if reserve_hud && raw_hit_pos.is_none() {
             let line = layout
                 .hit_position_y
@@ -118,7 +114,7 @@ impl ManiaResolvedSkin {
             layout.playfield_height -= scale_px(24.0, layout.render_scale);
         }
 
-        // skin.ini 的 HitPosition 为 480 坐标系下距顶部的距离, 基于最终 playfield_height 换算.
+        // skin.ini 的 HitPosition 为 480 坐标系下距顶部的距离，基于最终 playfield_height 换算。
         if let Some(raw_hit_pos) = raw_hit_pos {
             let line = (raw_hit_pos / 480.0 * layout.playfield_height as f64).round() as i64;
             layout.scroll_length = (layout.scroll_length - (layout.hit_position_y - line)).max(1);
@@ -248,7 +244,7 @@ impl ManiaResolvedSkin {
         let time_range = compute_time_range(
             speed,
             resolved.hit_position,
-            crate::render::cpu::modes::mania::constants::DEFAULT_SCROLL_SPEED,
+            crate::render::shared::mania::constants::DEFAULT_SCROLL_SPEED,
         );
         let pixels_per_unit = resolved.layout.scroll_length as f64 / time_range;
         (Arc::new(resolved), pixels_per_unit)
@@ -293,7 +289,7 @@ impl ManiaResolvedSkin {
         }
     }
 
-    /// 将当前帧 y 坐标映射回 `ManiaHidden` 期望的 downscroll 坐标系.
+    /// 将当前帧 y 坐标映射回 `ManiaHidden` 期望的 downscroll 坐标系。
     pub fn hidden_sample_y(&self, y: i64) -> i64 {
         if self.upside_down {
             let l = &self.layout;
@@ -304,96 +300,7 @@ impl ManiaResolvedSkin {
     }
 }
 
-/// 按列索引的打击时间与长条区间, 支持 seek 时二分查询.
-pub(crate) struct LaneActivity {
-    hits: Vec<Vec<f64>>,
-    holds: Vec<Vec<(f64, f64)>>,
-    hold_max_end: Vec<Vec<f64>>,
-}
-
-impl LaneActivity {
-    pub fn new(keys: usize) -> Self {
-        Self {
-            hits: vec![Vec::new(); keys],
-            holds: vec![Vec::new(); keys],
-            hold_max_end: vec![Vec::new(); keys],
-        }
-    }
-
-    pub fn push_hit(&mut self, lane: usize, time_ms: f64) {
-        if let Some(hits) = self.hits.get_mut(lane) {
-            hits.push(time_ms);
-        }
-    }
-
-    pub fn push_hold(&mut self, lane: usize, start_ms: f64, end_ms: f64) {
-        if end_ms > start_ms {
-            if let Some(holds) = self.holds.get_mut(lane) {
-                holds.push((start_ms, end_ms));
-            }
-        }
-    }
-
-    pub fn finish(&mut self) {
-        for hits in &mut self.hits {
-            hits.sort_by(f64::total_cmp);
-        }
-        for (holds, max_ends) in self.holds.iter_mut().zip(&mut self.hold_max_end) {
-            holds.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let mut max_end = f64::NEG_INFINITY;
-            *max_ends = holds
-                .iter()
-                .map(|&(_, end)| {
-                    max_end = max_end.max(end);
-                    max_end
-                })
-                .collect();
-        }
-    }
-
-    pub fn lane_count(&self) -> usize {
-        self.hits.len()
-    }
-
-    pub fn latest_hit_age(&self, lane: usize, time_ms: f64) -> Option<f64> {
-        let hits = self.hits.get(lane)?;
-        let idx = hits.partition_point(|&ht| ht <= time_ms);
-        (idx > 0).then(|| time_ms - hits[idx - 1])
-    }
-
-    pub fn active_hold_elapsed(&self, lane: usize, time_ms: f64) -> Option<f64> {
-        let holds = self.holds.get(lane)?;
-        let max_ends = self.hold_max_end.get(lane)?;
-        let count = holds.partition_point(|&(start, _)| start <= time_ms);
-        for i in (0..count).rev() {
-            if max_ends[i] < time_ms {
-                break;
-            }
-            let (start, end) = holds[i];
-            if time_ms <= end {
-                return Some(time_ms - start);
-            }
-        }
-        None
-    }
-
-    /// 普通预览根据当前打击与长条区间推算按下掩码.
-    pub fn pressed_mask(&self, time_ms: f64) -> u32 {
-        let mut mask = 0u32;
-        for lane in 0..self.hits.len().min(32) {
-            let active = self.active_hold_elapsed(lane, time_ms).is_some()
-                || self
-                    .latest_hit_age(lane, time_ms)
-                    .is_some_and(|age| age < PREVIEW_KEY_PRESS_MS);
-            if active {
-                mask |= 1u32 << lane;
-            }
-        }
-        mask
-    }
-}
-
-/// 合并外部皮肤的 `ColumnWidth`, `ColumnLineWidth` 与 `ColumnSpacing` 到 768 坐标系.
+/// 合并外部皮肤的 `ColumnWidth`、`ColumnLineWidth` 与 `ColumnSpacing` 到 768 坐标系。
 pub(crate) fn merge_column_config(
     skin: &Skin,
     key_count: i32,
@@ -416,7 +323,7 @@ pub(crate) fn merge_column_config(
         .filter(|c| !c.column_spacing.is_empty() && keys > 1)
         .map(|c| normalize_f32_to_768(&c.column_spacing, keys - 1, MAX_COLUMN_GAP_480));
 
-    // 把列间距并入内部列分隔宽以计算列偏移, 同时保留独立线宽用于绘制分隔线.
+    // 把列间距并入内部列分隔宽以计算列偏移，同时保留独立线宽用于绘制分隔线。
     let mut combined_gaps_768 = column_line_widths_768.clone();
     if let Some(spacing) = &column_spacing_768 {
         for (i, &gap) in spacing.iter().enumerate() {
@@ -424,7 +331,7 @@ pub(crate) fn merge_column_config(
         }
     }
 
-    // 双舞台模式 (SplitStages) 在中间列之间加入 StageSeparation 间距.
+    // 双舞台模式 (SplitStages) 在中间列之间加入 StageSeparation 间距。
     let split_stages = ext
         .and_then(|c| c.split_stages)
         .unwrap_or(keys >= 10 && keys.is_multiple_of(2));

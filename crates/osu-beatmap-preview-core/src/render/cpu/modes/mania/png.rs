@@ -196,17 +196,14 @@ fn draw_timing_line(
     }
 }
 
-/// 合并外部皮肤中适用于长图的列宽与列间距参数, 不引入实时舞台偏移.
+/// 合并外部皮肤中适用于长图的列宽与列间距参数，不引入实时舞台偏移。
 pub fn merge_png_skin_columns(
     skin: &Skin,
     key_count: i32,
     base_config: &super::skin::ManiaSkinConfig,
 ) -> (Vec<i64>, Vec<i64>) {
-    let (widths, _, gaps) = crate::render::wgpu::modes::mania::layout::merge_column_config(
-        skin,
-        key_count,
-        base_config,
-    );
+    let (widths, _, gaps) =
+        crate::render::shared::mania::layout::merge_column_config(skin, key_count, base_config);
     (widths, gaps)
 }
 

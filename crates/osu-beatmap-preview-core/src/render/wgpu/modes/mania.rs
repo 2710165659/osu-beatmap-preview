@@ -1,7 +1,6 @@
 //! Mania WGPU 实时帧源准备。
 
-pub(crate) mod layout;
-pub(crate) mod skin;
+use crate::render::shared::mania::{activity::LaneActivity, layout, stage};
 
 use std::sync::{Arc, Mutex};
 
@@ -10,19 +9,21 @@ use crate::domain::models::Beatmap;
 use crate::domain::mods::ModSettings;
 use crate::domain::parser::round_half_even;
 use crate::render::canvas::{Img, Rgba};
-use crate::render::cpu::modes::mania::animation::{
-    build_scroll_map, build_video_layout, compute_time_range, mania_flashlight, mania_note_cover,
-    mania_visibility_timeline, visible_pos_window,
-};
 use crate::render::cpu::modes::mania::hit_flash::HitFlashes;
-use crate::render::cpu::modes::mania::skin::load_mania_skin_config;
 use crate::render::cpu::modes::mania::{
     apply_hold_off_mod, apply_inverse_mod, apply_mirror_mod, build_sv_changes, darken,
     is_native_mania, mania_objects, resolve_key_count,
 };
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
-use crate::render::shared::mania::notes::NoteColors;
+use crate::render::shared::mania::config::load_mania_skin_config;
+use crate::render::shared::mania::{
+    animation::{
+        build_video_layout, mania_flashlight, mania_note_cover, mania_visibility_timeline,
+    },
+    scroll::{build_scroll_map, compute_time_range, visible_pos_window},
+};
+
 use crate::render::text::render_text_sprite;
 use crate::render::wgpu::RealtimeFrameSource;
 use crate::skin::Skin;
@@ -116,7 +117,7 @@ pub fn prepare_realtime_with_skin(
     let time_range = compute_time_range(
         speed,
         skin_config.hit_position,
-        crate::render::cpu::modes::mania::constants::DEFAULT_SCROLL_SPEED,
+        crate::render::shared::mania::constants::DEFAULT_SCROLL_SPEED,
     );
     let pixels_per_scroll_unit = layout.scroll_length as f64 / time_range;
     let last = original_objects
@@ -168,15 +169,7 @@ pub fn prepare_realtime_with_skin(
             (position, Arc::new(image))
         })
         .collect::<Vec<(f64, Arc<Img>)>>();
-    let mut activity = layout::LaneActivity::new(key_count as usize);
-    for obj in &hit_objects {
-        let lane = (obj.lane.max(0) as usize).min(key_count as usize - 1);
-        activity.push_hit(lane, obj.start_time as f64);
-        if obj.is_long_note {
-            activity.push_hold(lane, obj.start_time as f64, obj.end_time as f64);
-        }
-    }
-    activity.finish();
+    let activity = LaneActivity::preview(&hit_objects, key_count);
     let skin_cache = Mutex::new(initial_skin.map(|ext| {
         let (resolved, ppu) =
             layout::ManiaResolvedSkin::resolve_realtime(ext, key_count, &skin_config, speed);
@@ -215,13 +208,9 @@ pub fn prepare_realtime_with_skin(
                 )
                 .with_skin(Some(ext));
                 let t = absolute_time_ms as f64;
-                let pressed_mask = activity.pressed_mask(t);
-                skin::draw_stage_background(&mut scene, ext, &resolved);
-                skin::draw_barlines(&mut scene, &resolved, &barlines, snapshot_pos, ppu);
+                stage::draw_stage_background(&mut scene, ext, &resolved);
+                stage::draw_barlines(&mut scene, &resolved, &barlines, snapshot_pos, ppu);
                 draw_sv_scene_skinned(&mut scene, &sv_sprites, snapshot_pos, &resolved, ppu);
-                if resolved.keys_under_notes {
-                    skin::draw_keys(&mut scene, ext, &resolved, pressed_mask, &palette, false);
-                }
                 let note_cover = (hidden || fade_in)
                     .then(|| {
                         visibility
@@ -229,45 +218,26 @@ pub fn prepare_realtime_with_skin(
                             .map(|tl| mania_note_cover(tl, absolute_time_ms, sl, fade_in))
                     })
                     .flatten();
-                let (lo_pos, hi_pos) = visible_pos_window(snapshot_pos, sl, ppu, max_hold_position);
-                let first_visible = pos_start.partition_point(|&position| position < lo_pos);
-                for index in first_visible..hit_objects.len() {
-                    if pos_start[index] > hi_pos {
-                        break;
-                    }
-                    let obj = &hit_objects[index];
-                    let lane = (obj.lane.max(0) as usize).min(sl.column_widths.len() - 1);
-                    if t >= obj.end_time as f64 {
-                        continue;
-                    }
-                    let start = pos_start[index];
-                    skin::draw_note_scene(
-                        &mut scene,
-                        ext,
-                        &resolved,
-                        lane,
-                        obj,
-                        resolved.note_position(
-                            start,
-                            start.max(snapshot_pos),
-                            pos_end[index],
-                            snapshot_pos,
-                            ppu,
-                        ),
-                        NoteColors {
-                            tint: [255; 4],
-                            head: palette[lane],
-                            body: hold_colors[lane],
-                        },
-                        note_cover.as_ref(),
-                        t,
-                    );
-                }
-                if !resolved.keys_under_notes {
-                    skin::draw_keys(&mut scene, ext, &resolved, pressed_mask, &palette, false);
-                }
-                skin::draw_stage_foreground(&mut scene, ext, &resolved);
-                if !skin::draw_lighting_effects(&mut scene, ext, &resolved, &activity, t) {
+                let stage = stage::StageFrame {
+                    skin: ext,
+                    resolved: &resolved,
+                    palette: &palette,
+                    time_ms: t,
+                    hidden: note_cover.as_ref(),
+                    activity: Some(&activity),
+                };
+                if !stage.preview(
+                    &mut scene,
+                    &hit_objects,
+                    &pos_start,
+                    &pos_end,
+                    &hold_colors,
+                    stage::ScrollPosition {
+                        position: snapshot_pos,
+                        pixels_per_unit: ppu,
+                        max_hold: max_hold_position,
+                    },
+                ) {
                     if let Some(flashes) = &hit_flashes {
                         flashes.draw_scene(&mut scene, absolute_time_ms, sl.playfield_left, sl);
                     }
@@ -415,7 +385,7 @@ fn rect(x: i64, y: i64, width: i64, height: i64) -> SceneRect {
 fn draw_background_scene(
     scene: &mut FrameSceneBuilder,
     left: i64,
-    layout: &crate::render::cpu::modes::mania::animation::AnimationLayout,
+    layout: &crate::render::shared::mania::animation::AnimationLayout,
 ) {
     let top = layout.playfield_top;
     let lane_left = left + layout.left_panel_width;
@@ -490,7 +460,7 @@ fn draw_sv_scene(
     sv_sprites: &[(f64, Arc<Img>)],
     left: i64,
     snapshot_pos: f64,
-    layout: &crate::render::cpu::modes::mania::animation::AnimationLayout,
+    layout: &crate::render::shared::mania::animation::AnimationLayout,
     pixels_per_scroll_unit: f64,
 ) {
     let (lo_pos, hi_pos) = visible_pos_window(snapshot_pos, layout, pixels_per_scroll_unit, 0.0);
@@ -523,7 +493,7 @@ fn visit_hit_object_rects(
     start_pos: f64,
     end_pos: f64,
     snapshot_pos: f64,
-    layout: &crate::render::cpu::modes::mania::animation::AnimationLayout,
+    layout: &crate::render::shared::mania::animation::AnimationLayout,
     pixels_per_scroll_unit: f64,
 ) {
     let y_start = y_at_position(start_pos, snapshot_pos, layout, pixels_per_scroll_unit);
@@ -566,7 +536,7 @@ fn visit_hit_object_rects(
 fn y_at_position(
     object_pos: f64,
     snapshot_pos: f64,
-    layout: &crate::render::cpu::modes::mania::animation::AnimationLayout,
+    layout: &crate::render::shared::mania::animation::AnimationLayout,
     pixels_per_scroll_unit: f64,
 ) -> i64 {
     layout.playfield_top + layout.hit_position_y

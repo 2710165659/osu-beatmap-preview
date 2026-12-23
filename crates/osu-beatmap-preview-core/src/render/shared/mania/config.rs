@@ -3,7 +3,7 @@
 //! 配置来自 `shared_config.yml` 生成的运行时快照；每个 `KEYS_N` 块都
 //! 显式保存列宽、列线宽和判定线位置。
 
-use crate::render::cpu::modes::mania::constants as mania_constants;
+use crate::render::shared::mania::constants as mania_constants;
 
 /// 单个键数对应的 mania 皮肤配置。
 pub struct ManiaSkinConfig {
@@ -74,8 +74,8 @@ fn fallback_for_format(output_format: crate::render::geometry::OutputFormat) -> 
         crate::render::geometry::OutputFormat::Gif | crate::render::geometry::OutputFormat::Mp4 => {
             SkinFallback {
                 hit_position:
-                    crate::render::cpu::modes::mania::constants::DEFAULT_HIT_TARGET_FROM_BOTTOM,
-                lane_width: crate::render::cpu::modes::mania::constants::LANE_WIDTH,
+                    crate::render::shared::mania::constants::DEFAULT_HIT_TARGET_FROM_BOTTOM,
+                lane_width: crate::render::shared::mania::constants::LANE_WIDTH,
             }
         }
     }
