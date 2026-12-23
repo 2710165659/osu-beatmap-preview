@@ -1,4 +1,4 @@
-// 本地 .osk 皮肤在浏览器内读取为字节, 原样交给 WASM 解析.
+// 本地 .osk 皮肤在浏览器内读取为字节，原样交给 WASM 解析。
 export async function readSkinFile(file) {
   if (!/\.osk$/i.test(file?.name ?? '')) throw new Error('请选择 .osk 皮肤文件');
   return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
@@ -8,6 +8,14 @@ export function createSkinInput(state) {
   let current = null;
   return {
     current: () => current ? current.bytes : null,
+    matches(bytes) {
+      const previous = current?.bytes;
+      if (previous?.length !== bytes.length) return false;
+      for (let i = 0; i < bytes.length; i++) {
+        if (previous[i] !== bytes[i]) return false;
+      }
+      return true;
+    },
     set(skin) {
       current = skin;
       state.skinName = skin ? skin.name : '';

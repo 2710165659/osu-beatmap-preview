@@ -888,23 +888,19 @@ impl RealtimeSession {
         Ok(())
     }
 
-    /// 切换皮肤并重建帧源, 保留谱面, 音乐, 播放位置与 Mods; 新帧源准备成功后再提交.
+    /// 切换皮肤时保留谱面、音乐、播放位置与 Mods。
     pub fn set_skin(&mut self, skin: Option<Arc<crate::skin::Skin>>) -> Result<()> {
-        #[cfg(feature = "replay")]
-        if self.osr.is_some() {
-            self.prepare_replay_source(skin.clone())?;
-            self.resources.skin = skin;
-            return Ok(());
+        match (&self.resources.skin, &skin) {
+            (None, None) => return Ok(()),
+            (Some(old), Some(new)) if Arc::ptr_eq(old, new) => return Ok(()),
+            _ => {}
         }
-        let source = prepare_source(
-            &self.beatmap,
-            self.mode_as_i32(),
-            &self.settings,
-            TimeAxis::new(self.timeline.first_object_ms),
-            &self.options.core_config,
-            skin.clone(),
-        )?;
-        self.source = source;
+        // 只有 Mania 回放把皮肤列宽和判定线固化在绘制计划中，其余帧源逐帧读取皮肤。
+        #[cfg(feature = "replay")]
+        if self.osr.is_some() && self.mode == RealtimeMode::Mania {
+            self.prepare_replay_source(skin.clone())?;
+        }
+        self.source.set_skin(skin.clone());
         self.resources.skin = skin;
         Ok(())
     }
@@ -1207,13 +1203,7 @@ fn parse_mode(value: &str) -> Result<i32> {
 }
 
 fn mode_from_i32(value: i32) -> Result<RealtimeMode> {
-    match value {
-        0 => Ok(RealtimeMode::Standard),
-        1 => Ok(RealtimeMode::Taiko),
-        2 => Ok(RealtimeMode::Catch),
-        3 => Ok(RealtimeMode::Mania),
-        _ => Err(PreviewError::new("unsupported beatmap mode")),
-    }
+    RealtimeMode::from_id(value).ok_or_else(|| PreviewError::new("unsupported beatmap mode"))
 }
 
 fn converted_beatmap(

@@ -611,6 +611,11 @@ export async function selectSkinFile(file) {
   try {
     const next = await readSkinFile(file);
     if (token !== skinSelection) return;
+    // 相同内容只更新文件名，避免再次把整个压缩包复制进 WASM。
+    if (skinInput.matches(next.bytes)) {
+      skinInput.set(next);
+      return;
+    }
     if (session) session.setSkin(next.bytes);
     skinInput.set(next);
     if (session) render();
@@ -1654,6 +1659,7 @@ export function setStoryboard(value) {
 /** 切换谱面皮肤素材覆盖; 只替换渲染资源, 保留谱面, 音乐, 播放位置与 Mod. */
 export function setBeatmapSkinOverride(value) {
   const enabled = Boolean(value);
+  if (enabled === state.beatmapSkinOverride) return;
   if (!session) {
     state.beatmapSkinOverride = enabled;
     return;

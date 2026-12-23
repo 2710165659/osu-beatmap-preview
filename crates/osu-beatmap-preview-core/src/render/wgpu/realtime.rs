@@ -50,6 +50,10 @@ impl RealtimeFrameSource {
         self
     }
 
+    pub(crate) fn set_skin(&mut self, skin: Option<Arc<Skin>>) {
+        self.skin = skin;
+    }
+
     pub fn skin(&self) -> Option<&Arc<Skin>> {
         self.skin.as_ref()
     }
