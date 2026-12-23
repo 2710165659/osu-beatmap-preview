@@ -20,7 +20,7 @@ use crate::render::cpu::modes::standard::follow_points::{
 };
 use crate::render::cpu::modes::standard::slider::{
     alpha_to_byte, build_reverse_arrow, get_slider_render_data, rotate_arrow_point,
-    slider_ball_arrow_angle, slider_ball_arrow_geometry, slider_snaked_range, SliderRenderData,
+    slider_ball_arrow_geometry, slider_snaked_range, SliderRenderData,
 };
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameScene, FrameSceneBuilder, SceneRect};
@@ -33,7 +33,7 @@ use crate::render::wgpu::RealtimeFrameSource;
 
 #[cfg(feature = "replay")]
 pub mod osr;
-pub(crate) mod skin;
+use crate::render::shared::standard::skin;
 
 struct PreparedSlider {
     data: Arc<SliderRenderData>,
@@ -308,10 +308,9 @@ fn draw_follow_points(
                 context,
                 skin,
                 center,
-                point.rotation,
-                (time as f64 - point.fade_in_time).max(0.0),
-                progress,
-                alpha_to_byte(alpha),
+                point,
+                time,
+                (alpha, progress),
             )
         }) {
             continue;
@@ -530,17 +529,19 @@ fn draw_slider_ball(
     time: i64,
     tracking: bool,
 ) {
-    if !(object.start_time..=object.end_time).contains(&time) || alpha <= 0.0 {
+    let Some(ball) = crate::render::shared::standard::animation::SliderBall::at(
+        object,
+        &slider.timing_path,
+        time,
+        color,
+        alpha,
+    ) else {
         return;
-    }
-    let completion =
-        (time - object.start_time) as f64 / (object.end_time - object.start_time).max(1) as f64;
-    let progress = slider_path_progress(object.slider_repeats.max(1) as i64, completion);
-    let center =
-        crate::domain::shared::slider_path::path_position_at(&slider.timing_path, progress);
-    let point = [center.0 as f32, center.1 as f32];
-    let elapsed_ms = (time - object.start_time).max(0) as f64;
-    let alpha_byte = alpha_to_byte(alpha);
+    };
+    let center = ball.center;
+    let point = ball.point();
+    let elapsed_ms = ball.elapsed_ms;
+    let alpha_byte = ball.alpha;
     let follow_radius = context.slider_follow_size as f32 / 2.0;
     let follow_border = (4.0 * context.frame_circle_diameter as f64 / 128.0).max(1.0) as f32;
     if tracking
@@ -565,11 +566,11 @@ fn draw_slider_ball(
             [color[0], color[1], color[2], alpha_to_byte(alpha * 0.7)],
         );
     }
-    if scene.skin().cloned().is_some_and(|skin| {
-        skin::draw_slider_ball_skin(
-            scene, context, &skin, slider, object, point, completion, elapsed_ms, color, alpha_byte,
-        )
-    }) {
+    if scene
+        .skin()
+        .cloned()
+        .is_some_and(|skin| skin::draw_slider_ball_skin(scene, context, &skin, &ball))
+    {
         return;
     }
     let radius = context.slider_ball_size as f32 / 2.0;
@@ -587,11 +588,7 @@ fn draw_slider_ball(
     scene.ring(point, radius, border, [255, 255, 255, alpha_byte]);
     // 方向箭头：与 CPU 路径共用几何参数，用两段线段加三个圆头拼出 `>` 形
     // （`Line` 命令没有旋转，圆头也要显式补上），朝向由共享的旋转函数解析计算。
-    if let Some(angle) = slider_ball_arrow_angle(
-        &slider.timing_path,
-        object.slider_repeats.max(1) as i64,
-        completion,
-    ) {
+    if let Some(angle) = ball.angle_degrees() {
         let arrow = slider_ball_arrow_geometry(context.frame_circle_diameter as f64);
         let white = [255, 255, 255, alpha_to_byte(alpha)];
         let thickness = arrow.thickness as f32;

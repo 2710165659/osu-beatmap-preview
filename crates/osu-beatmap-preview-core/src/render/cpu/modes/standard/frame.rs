@@ -7,7 +7,7 @@ use crate::render::shared::standard::animation::{
 use crate::model::{BreakPeriod, StandardHitObject};
 use crate::render::canvas::Img;
 use crate::render::shared::standard::appearance::{rgba, ArgonCircle};
-use crate::render::wgpu::modes::standard::skin as std_skin;
+use crate::render::shared::standard::skin as std_skin;
 
 use super::alpha::*;
 use super::constants::*;
@@ -67,10 +67,9 @@ pub(super) fn draw_follow_points(
                 context,
                 skin,
                 center,
-                point.rotation,
-                (snapshot_time as f64 - point.fade_in_time).max(0.0),
-                progress,
-                super::slider::alpha_to_byte(alpha),
+                point,
+                snapshot_time,
+                (alpha, progress),
             ) {
                 continue;
             }

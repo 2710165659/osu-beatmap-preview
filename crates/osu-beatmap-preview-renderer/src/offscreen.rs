@@ -616,11 +616,46 @@ mod tests {
                 "({x}, {y}): {pixel:?} != {expected:?}"
             );
         };
-        check(88, 64, [75, 75, 75, 90]);
-        check(88, 38, [42, 42, 42, 90]);
-        check(88, 8, [150, 150, 150, 128]);
-        check(88, 3, [0, 0, 0, 19]);
-        check(220, 49, [220, 138, 55, 255]);
-        check(220, 79, [180, 113, 45, 255]);
+        // 与 CPU 的真实采样结果对照，分别覆盖中心高光、轨道、边框和半透明阴影。
+        use osu_beatmap_preview_core::render::{
+            cpu::modes::standard::slider::render_slider_body_layer,
+            shared::standard::style::StandardRenderStyle,
+        };
+        let mut skin = osu_beatmap_preview_core::skin::Skin::default();
+        skin.config.colours.slider_track_override = Some([10, 10, 10, 255]);
+        skin.config.colours.slider_border = Some([150, 150, 150, 255]);
+        let cpu = render_slider_body_layer(
+            &[(64.5, 64.5), (128.5, 64.5)],
+            (118., 104.),
+            [15, 60, 225],
+            128,
+            false,
+            256,
+            128,
+            StandardRenderStyle {
+                background_color: [0; 4],
+                slider_supersample: 1,
+                show_cursor: false,
+                cursor_scale: 1.0,
+            },
+            Some(&skin),
+        );
+        for y in [64, 38, 8, 3] {
+            let expected = cpu
+                .image
+                .get((88 - cpu.offset.0) as u32, (y - cpu.offset.1) as u32);
+            check(88, y as usize, expected);
+        }
+        let mut ball = Img::new(64, 128, [0; 4]);
+        ball.gradient_ring_aa(
+            28.5,
+            64.5,
+            30.0,
+            0.0,
+            [[240, 150, 60, 255], [160, 100, 40, 255]],
+        );
+        for y in [49, 79] {
+            check(220, y, ball.get(28, y as u32));
+        }
     }
 }

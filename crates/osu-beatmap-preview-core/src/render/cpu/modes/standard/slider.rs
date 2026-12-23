@@ -5,9 +5,10 @@ use crate::domain::shared::slider_path::{
     build_path, build_standard_slider_paths, path_position_at, slice_path, SliderPath,
 };
 use crate::render::canvas::Img;
+pub use crate::render::shared::standard::animation::{alpha_to_byte, slider_ball_arrow_angle};
 pub use crate::render::shared::standard::appearance::darken;
 use crate::render::shared::standard::appearance::{ball_gradient, slider_colors, SliderProfile};
-use crate::render::wgpu::modes::standard::skin as std_skin;
+use crate::render::shared::standard::{animation::SliderBall, skin as std_skin};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -638,31 +639,6 @@ pub fn slider_ball_arrow_geometry(circle_diameter: f64) -> SliderBallArrowGeomet
     }
 }
 
-/// 按 lazer `DrawableSliderBall.UpdateProgress` 的算法取滑条球当前的朝向。
-///
-/// `completion` 是滑条整体进度（0..1，从物件开始时间算起），路径进度必须经
-/// [`super::alpha::slider_path_progress`] 折算，折返段才会自动反向。
-/// 返回箭头应指向的屏幕角度（度，y 轴向下、顺时针为正）；方向向量长度小于
-/// 0.01 时无法可靠求角（急折返或极短滑条），返回 `None` 由调用方跳过绘制。
-pub fn slider_ball_arrow_angle(path: &SliderPath, span_count: i64, completion: f64) -> Option<f64> {
-    if path.points.len() < 2 || !path.total_length.is_finite() || path.total_length <= 0.0 {
-        return None;
-    }
-    let spans = span_count.max(1);
-    // 游戏中取 0.1 个世界像素的采样距离；这里按路径长度归一化，坐标系缩放会约掉。
-    let check = (0.1 / path.total_length).clamp(1e-6, 0.5);
-    let position = |completion: f64| {
-        path_position_at(
-            path,
-            super::alpha::slider_path_progress(spans, completion.clamp(0.0, 1.0)),
-        )
-    };
-    let before = position((1.0 - check).min(completion));
-    let after = position((completion + check).min(1.0));
-    let (dx, dy) = (after.0 - before.0, after.1 - before.1);
-    (dx.hypot(dy) >= 0.01).then(|| dy.atan2(dx).to_degrees())
-}
-
 /// 把滑条球箭头的局部坐标（指向 +X）旋转到帧坐标。
 ///
 /// 屏幕坐标系 y 轴向下，`angle_deg` 为正表示视觉上的顺时针；与 CPU 路径使用的
@@ -730,21 +706,18 @@ pub(super) fn draw_slider_ball_tracking(
     alpha: f64,
     tracking: bool,
 ) {
-    if !(hit_object.start_time <= snapshot_time && snapshot_time <= hit_object.end_time) {
+    let Some(ball_state) = SliderBall::at(
+        hit_object,
+        &slider_data.timing_path,
+        snapshot_time,
+        color,
+        alpha,
+    ) else {
         return;
-    }
-    if alpha <= 0.0 {
-        return;
-    }
-
-    let completion = (snapshot_time - hit_object.start_time) as f64
-        / (hit_object.end_time - hit_object.start_time).max(1) as f64;
-    let progress =
-        super::alpha::slider_path_progress(hit_object.slider_repeats.max(1) as i64, completion);
-    let center = path_position_at(&slider_data.timing_path, progress);
-
-    let elapsed_ms = (snapshot_time - hit_object.start_time).max(0) as f64;
-    let point = [center.0 as f32, center.1 as f32];
+    };
+    let center = ball_state.center;
+    let point = ball_state.point();
+    let elapsed_ms = ball_state.elapsed_ms;
     if tracking {
         let drew_follow = context.custom_skin.as_deref().is_some_and(|skin| {
             std_skin::draw_slider_follow_skin(
@@ -778,20 +751,10 @@ pub(super) fn draw_slider_ball_tracking(
             frame.alpha_composite(img, fx, fy);
         }
     }
-    let drew_ball = context.custom_skin.as_deref().is_some_and(|skin| {
-        std_skin::draw_slider_ball_skin(
-            frame,
-            context,
-            skin,
-            slider_data,
-            hit_object,
-            point,
-            completion,
-            elapsed_ms,
-            color,
-            alpha_to_byte(alpha),
-        )
-    });
+    let drew_ball = context
+        .custom_skin
+        .as_deref()
+        .is_some_and(|skin| std_skin::draw_slider_ball_skin(frame, context, skin, &ball_state));
     if drew_ball {
         return;
     }
@@ -817,11 +780,7 @@ pub(super) fn draw_slider_ball_tracking(
     frame.alpha_composite(img, bx, by);
     // 方向箭头为白色，与游戏一致：不随 combo 颜色变化，只按角度缓存旋转结果。
     // 角度取整到 1°，与折返箭头一致地复用精灵。
-    let Some(angle) = slider_ball_arrow_angle(
-        &slider_data.timing_path,
-        hit_object.slider_repeats.max(1) as i64,
-        completion,
-    ) else {
+    let Some(angle) = ball_state.angle_degrees() else {
         return;
     };
     let angle_deg = -angle;
@@ -991,10 +950,6 @@ pub fn build_reverse_arrow(circle_diameter: i64, color: [u8; 3]) -> Img {
 }
 
 // ——— 辅助函数 ———
-
-pub fn alpha_to_byte(alpha: f64) -> u8 {
-    py_round(alpha * 255.0).clamp(0, 255) as u8
-}
 
 pub fn apply_alpha_byte(img: &mut Img, alpha_byte: u8) {
     let factor = alpha_byte as f64 / 255.0;

@@ -1,225 +1,92 @@
-//! Standard WGPU 皮肤渲染适配, 按物件与图层逐层回退到默认几何绘制.
-
+//! 转盘时间轴、旋转状态和 Legacy 两套素材的绘制规则。
+use super::animation::alpha_to_byte;
 use crate::domain::models::StandardHitObject;
 use crate::render::cpu::modes::standard::context::to_frame_point;
 use crate::render::cpu::modes::standard::context::RenderContext;
-use crate::render::cpu::modes::standard::slider::{
-    alpha_to_byte, slider_ball_arrow_angle, SliderRenderData,
-};
-use crate::render::cpu::modes::standard::spinner;
 use crate::render::scene::SceneRect;
 use crate::render::shared::draw::OverlayCanvas;
-use crate::render::shared::standard::circle::{circle_scale, scaled_size, CIRCLE_BASE_DIAMETER};
+use crate::render::shared::standard::circle::scaled_size;
 use crate::render::skin::centered;
-use crate::skin::{Skin, SkinAnimationMode};
+use crate::skin::Skin;
+use std::f64::consts::TAU;
 
-const DEFAULT_FPS: f64 = 60.0;
-
-fn animation_fps(skin: &Skin) -> f64 {
-    skin.config
-        .general
-        .animation_framerate
-        .unwrap_or(DEFAULT_FPS)
-}
-
-pub(crate) fn draw_approach_skin(
-    scene: &mut impl OverlayCanvas,
-    skin: &Skin,
-    center: (f64, f64),
-    diameter: f64,
-    color: [u8; 3],
-    opacity: f64,
-) -> bool {
-    let Some(sprite) = skin.standard.approach_circle.as_ref() else {
-        return false;
-    };
-    let scale = diameter as f32 / CIRCLE_BASE_DIAMETER;
-    let mut spec = centered(
-        [center.0 as f32, center.1 as f32],
-        scaled_size(sprite, scale),
-    );
-    spec.color = [color[0], color[1], color[2], alpha_to_byte(opacity)];
-    scene.skin_sprite(sprite, spec);
-    true
-}
-
-pub(crate) fn draw_slider_end_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    tail: [f32; 2],
-    color: [u8; 3],
-    alpha: u8,
-) {
-    let scale = circle_scale(context);
-    if let Some(end_circle) = skin.standard.slider_end_circle.as_ref() {
-        let mut base = centered(tail, scaled_size(end_circle, scale));
-        base.color = [color[0], color[1], color[2], alpha];
-        scene.skin_sprite(end_circle, base);
-    }
-    if let Some(overlay) = skin.standard.slider_end_circle_overlay.as_ref() {
-        let mut spec = centered(tail, scaled_size(overlay, scale));
-        spec.color = [255, 255, 255, alpha];
-        scene.skin_sprite(overlay, spec);
+pub(crate) fn difficulty(od: f64, low: f64, mid: f64, high: f64) -> f64 {
+    if od <= 5.0 {
+        low + (mid - low) * od / 5.0
+    } else {
+        mid + (high - mid) * (od - 5.0) / 5.0
     }
 }
 
-pub(crate) fn draw_tick_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    center: (f64, f64),
-    alpha: u8,
-) -> bool {
-    let Some(sprite) = skin.standard.slider_score_point.as_ref() else {
-        return false;
-    };
-    let mut spec = centered(
-        [center.0 as f32, center.1 as f32],
-        scaled_size(sprite, circle_scale(context)),
-    );
-    spec.color = [255, 255, 255, alpha];
-    scene.skin_sprite(sprite, spec);
-    true
+/// 游戏 Autoplay 每真实毫秒转动 0.05 rad；倍速只换算时间，不能重复加速旋转。
+pub fn autoplay_rotation(elapsed_ms: f64, rate: f64) -> f64 {
+    elapsed_ms.max(0.0) * 0.05 / rate
 }
 
-pub(crate) fn draw_reverse_arrow_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    center: (f64, f64),
-    angle: f64,
-    alpha: u8,
-) -> bool {
-    let Some(sprite) = skin.standard.reverse_arrow.as_ref() else {
-        return false;
-    };
-    let mut spec = centered(
-        [center.0 as f32, center.1 as f32],
-        scaled_size(sprite, circle_scale(context)),
-    );
-    spec.rotation = angle as f32;
-    spec.color = [255, 255, 255, alpha];
-    scene.skin_sprite(sprite, spec);
-    true
+pub(crate) struct SpinnerState {
+    pub(crate) preempt: f64,
+    pub(crate) elapsed: f64,
+    pub(crate) duration: f64,
+    pub(crate) after: f64,
+    pub(crate) alpha: f64,
+    pub(crate) required: f64,
+    pub(crate) rotation: f64,
+    pub(crate) spins: f64,
+    pub(crate) progress: f64,
+    pub(crate) complete: bool,
 }
 
-pub(crate) fn draw_slider_follow_skin(
-    scene: &mut impl OverlayCanvas,
+/// 按当前时间计算转盘生命周期、旋转角和完成度，支持任意顺序取帧。
+pub(crate) fn state(
     context: &RenderContext,
-    skin: &Skin,
-    point: [f32; 2],
-    elapsed_ms: f64,
-    alpha: u8,
-) -> bool {
-    let Some(anim) = skin.standard.slider_follow_circle.as_ref() else {
-        return false;
-    };
-    if let Some(frame) = anim.frame_at(elapsed_ms, animation_fps(skin), SkinAnimationMode::Loop) {
-        let mut spec = centered(point, scaled_size(frame, circle_scale(context)));
-        spec.color = [255, 255, 255, alpha];
-        scene.skin_sprite(frame, spec);
-    }
-    true
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_slider_ball_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    slider: &SliderRenderData,
     object: &StandardHitObject,
-    point: [f32; 2],
-    completion: f64,
-    elapsed_ms: f64,
-    color: [u8; 3],
-    alpha: u8,
-) -> bool {
-    let Some(anim) = skin.standard.slider_ball.as_ref() else {
-        return false;
+    time: i64,
+    replay: Option<(f64, f64, f64)>,
+) -> Option<SpinnerState> {
+    let preempt = context.settings.preempt_ms.max(1) as f64;
+    let elapsed = (time - object.start_time) as f64;
+    let duration = (object.end_time - object.start_time).max(1) as f64;
+    let after = (elapsed - duration).max(0.0);
+    let alpha = if elapsed < 0.0 {
+        ((elapsed + preempt) / context.settings.fade_in_ms.max(1.0)).clamp(0.0, 1.0)
+    } else {
+        (1.0 - after / 240.0).clamp(0.0, 1.0)
     };
-    let scale = circle_scale(context);
-    if let Some(nd) = skin.standard.slider_ball_nd.as_ref() {
-        let mut spec = centered(point, scaled_size(nd, scale));
-        spec.color = [255, 255, 255, alpha];
-        scene.skin_sprite(nd, spec);
+    if alpha <= 0.0 {
+        return None;
     }
-
-    let frame = match skin
-        .config
-        .general
-        .slider_ball_frames
-        .filter(|&n| n > 0 && (n as usize) < anim.frames().len())
-    {
-        Some(limit) => {
-            let fps = animation_fps(skin);
-            let index = if fps.is_finite() && fps > 0.0 {
-                ((elapsed_ms.max(0.0) / 1000.0) * fps).floor() as usize % limit as usize
+    let required =
+        (difficulty(context.spinner_od, 90.0, 150.0, 225.0) / 60000.0 * duration + 0.0001).floor();
+    let rotation = replay.map_or_else(
+        || {
+            if context.spun_out {
+                // SO 以完成所需圈数为目标，并像官方一样去掉音乐倍速。
+                elapsed.clamp(0.0, duration) / context.spinner_rate * 1.01 * required / duration
+                    * TAU
             } else {
-                0
-            };
-            anim.frames().get(index)
-        }
-        None => anim.frame_at(elapsed_ms, animation_fps(skin), SkinAnimationMode::Loop),
+                autoplay_rotation(elapsed.clamp(0.0, duration), context.spinner_rate)
+            }
+        },
+        |r| r.0,
+    );
+    let spins = replay.map_or(rotation / TAU, |r| r.1);
+    let progress = if required <= 0.0 {
+        1.0
+    } else {
+        (spins / required).clamp(0.0, 1.0)
     };
-    if let Some(frame) = frame {
-        let repeats = object.slider_repeats.max(1) as i64;
-        let span_index =
-            ((completion.clamp(0.0, 1.0) * repeats as f64).floor() as i64).min(repeats - 1);
-        let flip_y = skin.config.general.slider_ball_flip && span_index % 2 == 1;
-        let mut size = scaled_size(frame, scale);
-        if flip_y {
-            size[1] = -size[1];
-        }
-        let tint = if skin.config.general.allow_slider_ball_tint {
-            [color[0], color[1], color[2], alpha]
-        } else if let Some(ball) = skin.config.colours.slider_ball {
-            [ball[0], ball[1], ball[2], alpha]
-        } else {
-            [255, 255, 255, alpha]
-        };
-        let mut spec = centered(point, size);
-        spec.rotation =
-            slider_ball_arrow_angle(&slider.timing_path, repeats, completion).unwrap_or(0.0) as f32;
-        spec.color = tint;
-        scene.skin_sprite(frame, spec);
-    }
-
-    if let Some(spec_sprite) = skin.standard.slider_ball_spec.as_ref() {
-        let mut spec = centered(point, scaled_size(spec_sprite, scale));
-        spec.color = [255, 255, 255, alpha];
-        spec.additive = true;
-        scene.skin_sprite(spec_sprite, spec);
-    }
-    true
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw_follow_point_skin(
-    scene: &mut impl OverlayCanvas,
-    context: &RenderContext,
-    skin: &Skin,
-    center: (f64, f64),
-    rotation_deg: f64,
-    elapsed_ms: f64,
-    progress: f64,
-    alpha: u8,
-) -> bool {
-    let Some(anim) = skin.standard.follow_point.as_ref() else {
-        return false;
-    };
-    if let Some(frame) = anim.frame_at(elapsed_ms, animation_fps(skin), SkinAnimationMode::Loop) {
-        let scale = context.frame_layout.scale as f32 * (1.5 - 0.5 * progress as f32);
-        let mut spec = centered(
-            [center.0 as f32, center.1 as f32],
-            scaled_size(frame, scale),
-        );
-        spec.rotation = rotation_deg.to_radians() as f32;
-        spec.color = [255, 255, 255, alpha];
-        scene.skin_sprite(frame, spec);
-    }
-    true
+    Some(SpinnerState {
+        preempt,
+        elapsed,
+        duration,
+        after,
+        alpha,
+        required,
+        rotation,
+        spins,
+        progress,
+        complete: progress >= 1.0,
+    })
 }
 
 pub(crate) fn draw_spinner_skin(
@@ -236,12 +103,12 @@ pub(crate) fn draw_spinner_skin(
         || std.spinner_middle.is_some()
         || std.spinner_middle2.is_some();
     let has_v1 = std.spinner_circle.is_some() || std.spinner_background.is_some();
-    let use_v2 = (skin.config.version.is_v2() && has_v2) || (!has_v1 && has_v2);
+    let use_v2 = has_v2 && (skin.config.version.is_v2() || !has_v1);
     if !use_v2 && !has_v1 {
         return false;
     }
 
-    let Some(state) = spinner::state(context, object, time, replay) else {
+    let Some(state) = state(context, object, time, replay) else {
         return true;
     };
     let (cx, cy) = to_frame_point(256.0, 192.0, &context.frame_layout);

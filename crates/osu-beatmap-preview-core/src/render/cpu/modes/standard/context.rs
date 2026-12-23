@@ -54,7 +54,7 @@ pub struct ComboInfo {
 }
 
 impl ComboInfo {
-    /// 谱面自带 `[Colours]` 时保留 `self.color`, 否则优先按皮肤连击色取色.
+    /// 谱面自带 `[Colours]` 时保留 `self.color`，否则优先按皮肤连击色取色。
     pub fn color_for_skin(self, skin: Option<&crate::skin::Skin>) -> [u8; 3] {
         if let (Some(index), Some(skin)) = (self.skin_color_index, skin) {
             let colours = &skin.config.colours.combo_colours;
@@ -142,7 +142,7 @@ pub struct RenderCache {
     /// 滑条球方向箭头：白色图标，按旋转角度（度，取整）缓存。
     pub ball_arrows: HashMap<i64, Img>,
     pub slider_tick_sprites: HashMap<(i64, [u8; 3]), Img>,
-    /// 跟随点图标：按（像素高度, 旋转角度）缓存，两者的取值都很少。
+    /// 跟随点图标：按（像素高度，旋转角度）缓存，两者的取值都很少。
     pub follow_point_sprites: HashMap<(i64, i64), Img>,
 }
 
@@ -199,7 +199,7 @@ pub struct RenderContext {
     pub flashlight: Option<super::visibility::StandardFlashlightCache>,
     /// 自动光标轨迹与精灵在最终布局确定后按需初始化，并跨导出线程共享。
     pub autoplay: Option<super::autoplay::AutoplayCache>,
-    /// 外部加载的 osu! 皮肤, 为 None 时保持默认程序化渲染.
+    /// 外部加载的 osu! 皮肤，为 None 时保持默认程序化渲染。
     pub custom_skin: Option<Arc<crate::skin::Skin>>,
     pub show_cursor: bool,
     cursor_scale: f64,
@@ -215,7 +215,7 @@ impl RenderContext {
 
         let diameter = self.frame_circle_diameter as f64;
         if legacy {
-            // Legacy 的 128px 圈两侧各留 5px 阴影, 可见边框每侧占 7px.
+            // Legacy 的 128px 圈两侧各留 5px 阴影，可见边框每侧占 7px。
             (diameter * 118.0 / 128.0, diameter * 104.0 / 128.0)
         } else {
             let outer = diameter * ARGON_SLIDER_WIDTH_RATIO;
@@ -748,53 +748,12 @@ pub fn build_visible_indexes_by_snapshot(
     context: &RenderContext,
     snapshot_times: &[i64],
 ) -> Vec<Vec<usize>> {
-    let hit_objects = &context.hit_objects;
-    let settings = &context.settings;
-    let skin = context.custom_skin.as_deref();
-    let circle_ms = settings.head_lifetime(false, skin);
-    let slider_ms = settings.head_lifetime(true, skin);
-    let mut visible_starts: Vec<(i64, usize)> = hit_objects
-        .iter()
-        .enumerate()
-        .map(|(i, o)| (o.start_time - settings.preempt_ms, i))
-        .collect();
-    visible_starts.sort_unstable();
-    let mut visible_ends: Vec<(i64, usize)> = hit_objects
-        .iter()
-        .enumerate()
-        .map(|(i, o)| {
-            let duration = if o.hit_type & 2 != 0 {
-                slider_ms
-            } else {
-                circle_ms
-            };
-            (visible_end_time(o, duration), i)
-        })
-        .collect();
-    visible_ends.sort_unstable();
-
-    let mut active_indexes: Vec<usize> = Vec::new();
-    let mut start_pointer = 0usize;
-    let mut end_pointer = 0usize;
-    let mut visible_groups = Vec::with_capacity(snapshot_times.len());
-
-    for &snapshot_time in snapshot_times {
-        while start_pointer < visible_starts.len()
-            && visible_starts[start_pointer].0 <= snapshot_time
-        {
-            active_indexes.push(visible_starts[start_pointer].1);
-            start_pointer += 1;
-        }
-        while end_pointer < visible_ends.len() && visible_ends[end_pointer].0 < snapshot_time {
-            let ended_index = visible_ends[end_pointer].1;
-            if let Some(pos) = active_indexes.iter().position(|&v| v == ended_index) {
-                active_indexes.remove(pos);
-            }
-            end_pointer += 1;
-        }
-        visible_groups.push(active_indexes.iter().rev().copied().collect());
-    }
-    visible_groups
+    let index = VisibleIndexCache::for_skin(
+        &context.hit_objects,
+        &context.settings,
+        context.custom_skin.as_deref(),
+    );
+    snapshot_times.iter().map(|&time| index.at(time)).collect()
 }
 
 /// 预先排序可见性边界，供实时渲染逐帧复用，避免每帧对整张谱面排序。
@@ -804,6 +763,28 @@ pub struct VisibleIndexCache {
 
 impl VisibleIndexCache {
     pub fn new(hit_objects: &[StandardHitObject], settings: &RenderSettings) -> Self {
+        Self::build(hit_objects, settings, |slider| {
+            settings.max_head_lifetime(slider)
+        })
+    }
+
+    fn for_skin(
+        hit_objects: &[StandardHitObject],
+        settings: &RenderSettings,
+        skin: Option<&crate::skin::Skin>,
+    ) -> Self {
+        Self::build(hit_objects, settings, |slider| {
+            settings.head_lifetime(slider, skin)
+        })
+    }
+
+    fn build(
+        hit_objects: &[StandardHitObject],
+        settings: &RenderSettings,
+        lifetime: impl Fn(bool) -> i64,
+    ) -> Self {
+        let circle = lifetime(false);
+        let slider = lifetime(true);
         Self {
             visibility: crate::render::shared::standard::visibility::ObjectVisibility::new(
                 hit_objects.iter().enumerate().map(|(id, object)| {
@@ -811,7 +792,11 @@ impl VisibleIndexCache {
                         object.start_time - settings.preempt_ms,
                         visible_end_time(
                             object,
-                            settings.max_head_lifetime(object.hit_type & 2 != 0),
+                            if object.hit_type & 2 != 0 {
+                                slider
+                            } else {
+                                circle
+                            },
                         ),
                         id,
                     )

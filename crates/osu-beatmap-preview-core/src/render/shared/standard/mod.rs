@@ -5,5 +5,7 @@ pub mod appearance;
 pub(crate) mod circle;
 #[cfg(feature = "replay")]
 pub mod replay;
+pub(crate) mod skin;
+pub(crate) mod spinner;
 pub mod style;
 pub(crate) mod visibility;

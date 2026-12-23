@@ -464,11 +464,12 @@ mod tests {
                 assert_eq!(HeadState::preview(1000, 1000, s).hit_age, Some(0.0));
                 let groups = build_visible_indexes_by_snapshot(
                     &ctx,
-                    &[1000 + duration - 1, 1000 + duration + 1, 2500],
+                    &[1000 + duration - 1, 1000 + duration + 1, 2500, 1000],
                 );
                 assert!(groups[0].contains(&0));
                 assert!(!groups[1].contains(&0));
                 assert_eq!(groups[2].contains(&1), duration > 500);
+                assert!(groups[3].contains(&0));
             }
         });
     }
