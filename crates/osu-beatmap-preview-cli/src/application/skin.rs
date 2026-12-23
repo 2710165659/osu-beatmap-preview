@@ -10,19 +10,14 @@ use osu_beatmap_preview_core::render::geometry::GameMode;
 use osu_beatmap_preview_core::skin::Skin;
 use osu_beatmap_preview_core::support::error::{PreviewError, Result};
 use osu_beatmap_preview_skin::{
-    ClassicSource, DirSkinSource, SkinSource, SkinTarget, SkinUsage, ZipSkinSource,
+    DeferredClassic, DirSkinSource, SkinSource, SkinTarget, SkinUsage, ZipSkinSource,
 };
 use sha2::{Digest, Sha256};
 
 use crate::application::request::SkinOptions;
 
 pub(crate) fn mode_from_id(target_mode: i32) -> GameMode {
-    match target_mode {
-        1 => GameMode::Taiko,
-        2 => GameMode::Catch,
-        3 => GameMode::Mania,
-        _ => GameMode::Standard,
-    }
+    GameMode::from_id(target_mode).expect("渲染计划已校验模式")
 }
 
 pub(crate) fn disables_output_cache(skin: &SkinOptions) -> bool {
@@ -77,16 +72,9 @@ fn classic_path(skin: &SkinOptions) -> Option<PathBuf> {
         .then(|| crate::config::resolve_path(path))
 }
 
-pub(super) fn usage(plan: &RenderPlan, replay: bool) -> SkinUsage {
-    let mode = mode_from_id(plan.target_mode);
-    if plan.format == OutputFormat::Png && mode != GameMode::Standard {
-        return SkinUsage::Chart;
-    }
-    if replay {
-        return SkinUsage::Replay;
-    }
+fn usage(mode: GameMode, format: OutputFormat, replay: bool) -> SkinUsage {
     let render = &crate::config::current().render;
-    let show_player = match (mode, plan.format) {
+    let show_player = match (mode, format) {
         (GameMode::Standard, OutputFormat::Png) => render.standard.png.style.SHOW_CURSOR,
         (GameMode::Standard, OutputFormat::Gif) => render.standard.gif.style.SHOW_CURSOR,
         (GameMode::Standard, OutputFormat::Mp4) => render.standard.mp4.style.SHOW_CURSOR,
@@ -94,7 +82,7 @@ pub(super) fn usage(plan: &RenderPlan, replay: bool) -> SkinUsage {
         (GameMode::Catch, OutputFormat::Mp4) => render.catch.mp4.style.SHOW_CATCHER,
         _ => false,
     };
-    SkinUsage::Preview { show_player }
+    SkinUsage::for_output(mode, format == OutputFormat::Png, replay, show_player)
 }
 
 pub(super) fn load_skin_for_request(
@@ -103,7 +91,7 @@ pub(super) fn load_skin_for_request(
     archive: Option<zip::ZipArchive<File>>,
     beatmap: &Beatmap,
     plan: &RenderPlan,
-    usage: SkinUsage,
+    replay: bool,
 ) -> Result<Option<Arc<Skin>>> {
     let mut user = skin
         .path
@@ -124,41 +112,23 @@ pub(super) fn load_skin_for_request(
     if user.is_none() && map.is_none() {
         return Ok(None);
     }
-    let mut classic = classic_path(skin).map(|path| DeferredClassic {
-        path: Some(path),
-        source: None,
-    });
-    let target = SkinTarget::new(mode_from_id(plan.target_mode), beatmap);
+    let mut classic = classic_path(skin).map(DeferredClassic::new);
+    let mode = mode_from_id(plan.target_mode);
+    let target = if replay {
+        SkinTarget::new(mode, beatmap)
+    } else {
+        SkinTarget::for_preview(mode, beatmap, plan.mods.as_ref())
+    };
     let loaded = target.load(
         user.as_deref_mut().map(|s| s as &mut dyn SkinSource),
         map.as_mut().map(|s| s as &mut dyn SkinSource),
         classic.as_mut().map(|s| s as &mut dyn SkinSource),
-        usage,
+        usage(mode, plan.format, replay),
     );
     for diagnostic in &loaded.diagnostics {
         crate::logging::event("skin", "warn", None, diagnostic);
     }
     Ok(loaded.into_skin().map(Arc::new))
-}
-
-// 未触发 Classic 时不打开 DLL，打开失败只报告一次，其他来源仍可正常使用。
-struct DeferredClassic {
-    path: Option<PathBuf>,
-    source: Option<ClassicSource>,
-}
-
-impl SkinSource for DeferredClassic {
-    fn read(&mut self, path: &str) -> std::io::Result<Option<Vec<u8>>> {
-        if let Some(dll) = self.path.take() {
-            self.source = Some(ClassicSource::open(&dll).map_err(|error| {
-                std::io::Error::new(error.kind(), format!("{}: {error}", dll.display()))
-            })?);
-        }
-        match &mut self.source {
-            Some(source) => source.read(path),
-            None => Ok(None),
-        }
-    }
 }
 
 fn open_user_skin(path: &Path) -> Result<Box<dyn SkinSource>> {

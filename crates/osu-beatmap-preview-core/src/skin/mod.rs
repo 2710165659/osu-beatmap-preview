@@ -1,4 +1,4 @@
-//! 皮肤贴图与动画的内存模型, 不涉及文件读取和图片解码.
+//! 皮肤贴图与动画的内存模型，不涉及文件读取和图片解码。
 
 mod assets;
 mod config;
@@ -21,7 +21,7 @@ pub enum SkinOrigin {
     Classic,
 }
 
-/// 单张皮肤贴图, 保留原始像素; `@2x` 只影响逻辑尺寸.
+/// 单张皮肤贴图，保留原始像素，`@2x` 只影响逻辑尺寸。
 #[derive(Debug, Clone)]
 pub struct SkinSprite {
     pub image: Arc<Img>,
@@ -33,7 +33,7 @@ pub struct SkinSprite {
 
 impl SkinSprite {
     pub fn new(image: Arc<Img>, is_2x: bool) -> Self {
-        // 全透明贴图仍替代默认素材, 但不需要注册纹理或提交命令.
+        // 全透明贴图仍替代默认素材，但不需要注册纹理或提交命令。
         let transparent = image
             .data
             .iter()
@@ -61,7 +61,7 @@ impl SkinSprite {
     }
 }
 
-/// 动画到末帧后的处理方式.
+/// 动画到末帧后的处理方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkinAnimationMode {
     Loop,
@@ -69,7 +69,7 @@ pub enum SkinAnimationMode {
     Hide,
 }
 
-/// 非空皮肤动画帧序列.
+/// 非空皮肤动画帧序列。
 #[derive(Debug, Clone)]
 pub struct SkinAnimation {
     frames: Vec<SkinSprite>,
@@ -77,7 +77,7 @@ pub struct SkinAnimation {
 }
 
 impl SkinAnimation {
-    /// 创建动画; 帧序列不能为空, `fps` 只接受有限正值.
+    /// 创建动画，帧序列不能为空、`fps` 只接受有限正值。
     pub fn new(frames: Vec<SkinSprite>, fps: Option<f64>) -> Self {
         assert!(!frames.is_empty(), "SkinAnimation 至少需要一帧");
         Self {
@@ -94,7 +94,7 @@ impl SkinAnimation {
         &self.frames
     }
 
-    /// 按毫秒直接求帧; 负时间按首帧, 自身帧率无效时使用 `default_fps`, 仍无效则停在首帧.
+    /// 按毫秒直接求帧，负时间按首帧，自身帧率无效时使用 `default_fps`，仍无效则停在首帧。
     pub fn frame_at(
         &self,
         time_ms: f64,

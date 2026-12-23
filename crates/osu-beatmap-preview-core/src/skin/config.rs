@@ -1,10 +1,10 @@
-//! `skin.ini` 归一化后的强类型皮肤配置模型.
+//! `skin.ini` 归一化后的强类型皮肤配置模型。
 
 use std::collections::HashMap;
 
 use crate::render::Rgba;
 
-/// `skin.ini` 版本号, 影响滑条, 转盘与 Mania 长条默认行为.
+/// `skin.ini` 版本号，影响滑条，转盘与 Mania 长条默认行为。
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct SkinVersion(pub f32);
 
@@ -24,7 +24,7 @@ impl Default for SkinVersion {
     }
 }
 
-/// 归一化后的 `skin.ini` 完整配置.
+/// 归一化后的 `skin.ini` 完整配置。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinConfig {
     pub version: SkinVersion,
@@ -32,11 +32,11 @@ pub struct SkinConfig {
     pub colours: SkinColoursConfig,
     pub fonts: SkinFontsConfig,
     pub catch: SkinCatchConfig,
-    /// 按键数 (`Keys`) 索引的 Mania 配置; 重复 `[Mania]` 段按字段合并.
+    /// 按键数 (`Keys`) 索引的 Mania 配置，重复 `[Mania]` 段按字段合并。
     pub mania_keys: HashMap<u8, ManiaKeySkinConfig>,
 }
 
-/// `[General]` 中与谱面渲染和 HUD 相关的配置.
+/// `[General]` 中与谱面渲染和 HUD 相关的配置。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SkinGeneralConfig {
     pub name: Option<String>,
@@ -51,7 +51,7 @@ pub struct SkinGeneralConfig {
     pub spinner_fade_playfield: bool,
     pub spinner_no_blink: bool,
     pub allow_slider_ball_tint: bool,
-    /// 仅保留有限正值; 未配置或 `<= 0` 时为 `None`, 由各素材使用默认帧率.
+    /// 仅保留有限正值，未配置或 `<= 0` 时为 `None`，由各素材使用默认帧率。
     pub animation_framerate: Option<f64>,
     pub combo_burst_random: bool,
     pub slider_style: u8,
@@ -79,10 +79,10 @@ impl Default for SkinGeneralConfig {
     }
 }
 
-/// `[Colours]` 中与游玩物件相关的配色.
+/// `[Colours]` 中与游玩物件相关的配色。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinColoursConfig {
-    /// `Combo1`..`Combo8` 按序号升序排列; 为空时回退到默认连击配色.
+    /// `Combo1`..`Combo8` 按序号升序排列，为空时回退到默认连击配色。
     pub combo_colours: Vec<Rgba>,
     pub slider_ball: Option<Rgba>,
     pub slider_border: Option<Rgba>,
@@ -92,7 +92,7 @@ pub struct SkinColoursConfig {
     pub star_break_additive: Option<Rgba>,
 }
 
-/// `[Fonts]` 中的数字前缀与字距配置.
+/// `[Fonts]` 中的数字前缀与字距配置。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SkinFontsConfig {
     pub hit_circle_prefix: String,
@@ -116,7 +116,7 @@ impl Default for SkinFontsConfig {
     }
 }
 
-/// `[CatchTheBeat]` 中的 Hyperdash 配色覆盖.
+/// `[CatchTheBeat]` 中的 Hyperdash 配色覆盖。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinCatchConfig {
     pub hyper_dash: Option<Rgba>,
@@ -124,7 +124,7 @@ pub struct SkinCatchConfig {
     pub hyper_dash_after_image: Option<Rgba>,
 }
 
-/// Mania 特殊轨位置 (`SpecialStyle`).
+/// Mania 特殊轨位置 (`SpecialStyle`)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ManiaSpecialStyle {
     #[default]
@@ -133,7 +133,7 @@ pub enum ManiaSpecialStyle {
     Right,
 }
 
-/// Mania 长条身部绘制方式 (`NoteBodyStyle`).
+/// Mania 长条身部绘制方式 (`NoteBodyStyle`)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManiaNoteBodyStyle {
     Stretch,
@@ -141,9 +141,9 @@ pub enum ManiaNoteBodyStyle {
     CascadeFromBottom,
 }
 
-/// 单个键数对应的 `[Mania]` 配置.
+/// 单个键数对应的 `[Mania]` 配置。
 ///
-/// 布局与开关保留 `Option` 以区分缺省与显式配置; 所有按列索引的 `HashMap` 均统一为 0-based 列号.
+/// 布局与开关保留 `Option` 以区分缺省与显式配置，所有按列索引的 `HashMap` 均统一为 0-based 列号。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ManiaKeySkinConfig {
     pub keys: u8,
@@ -173,9 +173,9 @@ pub struct ManiaKeySkinConfig {
     pub note_flip_when_upside_down: Option<bool>,
     pub note_body_style: Option<ManiaNoteBodyStyle>,
     pub note_body_style_cols: HashMap<u8, ManiaNoteBodyStyle>,
-    /// 对应 `Colour1`..`ColourN`, 归一化为 0-based 列号.
+    /// 对应 `Colour1`..`ColourN`，归一化为 0-based 列号。
     pub colour_columns: HashMap<u8, Rgba>,
-    /// 对应 `ColourLight1`..`ColourLightN`, 归一化为 0-based 列号.
+    /// 对应 `ColourLight1`..`ColourLightN`，归一化为 0-based 列号。
     pub colour_lights: HashMap<u8, Rgba>,
     pub colour_column_line: Option<Rgba>,
     pub colour_barline: Option<Rgba>,
@@ -213,7 +213,7 @@ impl ManiaKeySkinConfig {
         }
     }
 
-    /// 按列解析生效的长条身部样式; v2.5+ 默认顶部平铺, 更早版本默认拉伸.
+    /// 按列解析生效的长条身部样式，v2.5+ 默认顶部平铺，更早版本默认拉伸。
     pub fn effective_note_body_style(&self, version: SkinVersion, col: u8) -> ManiaNoteBodyStyle {
         self.note_body_style_cols
             .get(&col)

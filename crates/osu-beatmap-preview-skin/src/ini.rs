@@ -1,4 +1,4 @@
-//! `skin.ini` 容错解析器, 负责将原始字节归一化为 `SkinConfig`.
+//! `skin.ini` 容错解析器，负责将原始字节归一化为 `SkinConfig`。
 
 use osu_beatmap_preview_core::render::Rgba;
 use osu_beatmap_preview_core::skin::{
@@ -15,7 +15,7 @@ enum Section {
     Mania,
 }
 
-/// 解析 `skin.ini` 原始字节; 对大小写, BOM, 注释, 重复节和非法字段保持容错.
+/// 解析 `skin.ini` 原始字节，兼容大小写差异、BOM、注释和重复小节，忽略非法字段。
 pub fn parse_skin_ini(bytes: &[u8]) -> SkinConfig {
     let text = String::from_utf8_lossy(bytes);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
@@ -98,7 +98,7 @@ fn apply_general(config: &mut SkinConfig, key: &str, val: &str) {
                 }
             }
         }
-        // osu!stable 历史拼写兼容: HitCircleOverlayAboveNumer.
+        // osu!stable 历史拼写兼容: HitCircleOverlayAboveNumer。
         "hitcircleoverlayabovenumber" | "hitcircleoverlayabovenumer" => {
             assign_bool(&mut config.general.hit_circle_overlay_above_number, val);
         }

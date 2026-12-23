@@ -1,4 +1,4 @@
-//! 按来源缓存原始贴图, 同一动画不混用不同来源或帧编号规则.
+//! 按来源缓存原始贴图，同一动画不混用不同来源或帧编号规则。
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -25,6 +25,7 @@ pub(crate) struct Loader<'a> {
     remaining: u64,
     pub(crate) has_textures: bool,
     fps: Option<f64>,
+    frame_limit: usize,
     pub(crate) diagnostics: Vec<String>,
 }
 
@@ -45,8 +46,13 @@ impl<'a> Loader<'a> {
             remaining: MAX_DECODED_BYTES,
             has_textures: false,
             fps,
+            frame_limit: MAX_FRAMES,
             diagnostics: Vec::new(),
         }
+    }
+
+    pub(crate) fn first_frame_only(&mut self) {
+        self.frame_limit = 1;
     }
 
     pub(crate) fn add_classic(&mut self, source: &'a mut dyn SkinSource) {
@@ -124,7 +130,7 @@ impl<'a> Loader<'a> {
         for layer in &mut self.layers {
             for name in custom.into_iter().chain([default]) {
                 for separator in ["-", ""] {
-                    let frames: Vec<_> = (0..MAX_FRAMES)
+                    let frames: Vec<_> = (0..self.frame_limit)
                         .map_while(|index| {
                             layer.sprite(
                                 &format!("{name}{separator}{index}"),

@@ -179,7 +179,7 @@ fn execute_inner(
             source.archive.take(),
             &source.beatmap,
             &plan,
-            super::skin::usage(&plan, true),
+            true,
         )?;
         // 失败也记录已经花费的渲染时间；错误事件和汇总统一交由外层写入。
         let rendered = (|| {

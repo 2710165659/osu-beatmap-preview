@@ -1,18 +1,20 @@
-//! 四模式与通用皮肤素材映射, 仅加载当前模式与键数所需贴图并处理同类回退.
+//! 四模式与通用皮肤素材映射，仅加载当前模式与键数所需贴图并处理同类回退。
+
+mod mania;
 
 use osu_beatmap_preview_core::render::geometry::GameMode;
 use osu_beatmap_preview_core::skin::*;
 
-use crate::{Loader, SkinUsage};
+use crate::{Loader, SkinTarget, SkinUsage};
 
-/// 按当前模式和 Mania 键数映射皮肤素材, 未使用的模式保留默认空集合.
+/// 按当前模式和 Mania 键数映射皮肤素材，未使用的模式保留默认空集合。
 pub(crate) fn map_skin(
     loader: &mut Loader<'_>,
     config: SkinConfig,
-    mode: GameMode,
-    keys: u8,
+    target: SkinTarget,
     usage: SkinUsage,
 ) -> Skin {
+    let mode = target.mode;
     let common = map_common(loader, &config, mode, usage);
     let mut skin = Skin {
         config,
@@ -21,10 +23,18 @@ pub(crate) fn map_skin(
     };
 
     match mode {
-        GameMode::Standard => skin.standard = map_standard(loader, &skin.config),
+        GameMode::Standard => {
+            skin.standard = map_standard(
+                loader,
+                &skin.config,
+                target.has_spinner || usage == SkinUsage::Full,
+            )
+        }
         GameMode::Taiko => skin.taiko = map_taiko(loader, &skin.common, usage),
         GameMode::Catch => skin.catch = map_catch(loader, usage),
-        GameMode::Mania => skin.mania = map_mania(loader, &skin.config, &skin.common, keys, usage),
+        GameMode::Mania => {
+            skin.mania = mania::map_mania(loader, &skin.config, &skin.common, target, usage)
+        }
     }
 
     skin
@@ -81,7 +91,11 @@ fn map_common(
     common
 }
 
-fn map_standard(loader: &mut Loader<'_>, config: &SkinConfig) -> StandardSkinAssets {
+fn map_standard(
+    loader: &mut Loader<'_>,
+    config: &SkinConfig,
+    has_spinner: bool,
+) -> StandardSkinAssets {
     let hit_circle = loader.sprite("hitcircle");
     let hit_circle_overlay = loader.sprite("hitcircleoverlay");
     // 提供 hitcircle 的层只决定名称，底图和外框仍各自在完整层级查找。
@@ -101,7 +115,7 @@ fn map_standard(loader: &mut Loader<'_>, config: &SkinConfig) -> StandardSkinAss
     };
     let digit_prefix = &config.fonts.hit_circle_prefix;
 
-    StandardSkinAssets {
+    let mut assets = StandardSkinAssets {
         approach_circle: loader.sprite("approachcircle"),
         hit_circle_digits: load_digits(loader, digit_prefix, "default"),
         lighting: loader.sprite("lighting"),
@@ -116,22 +130,26 @@ fn map_standard(loader: &mut Loader<'_>, config: &SkinConfig) -> StandardSkinAss
         reverse_arrow: loader.sprite("reversearrow"),
         slider_score_point: loader.sprite("sliderscorepoint"),
         follow_point: loader.animation("followpoint"),
-        spinner_background: loader.sprite("spinner-background"),
-        spinner_circle: loader.sprite("spinner-circle"),
-        spinner_approach_circle: loader.sprite("spinner-approachcircle"),
-        spinner_rpm: loader.sprite("spinner-rpm"),
-        spinner_clear: loader.sprite("spinner-clear"),
-        spinner_spin: loader.sprite("spinner-spin"),
-        spinner_metre: loader.sprite("spinner-metre"),
-        spinner_osu: loader.sprite("spinner-osu"),
-        spinner_top: loader.sprite("spinner-top"),
-        spinner_bottom: loader.sprite("spinner-bottom"),
-        spinner_middle: loader.sprite("spinner-middle"),
-        spinner_middle2: loader.sprite("spinner-middle2"),
-        spinner_glow: loader.sprite("spinner-glow"),
         hit_circle,
         hit_circle_overlay,
+        ..Default::default()
+    };
+    if has_spinner {
+        assets.spinner_background = loader.sprite("spinner-background");
+        assets.spinner_circle = loader.sprite("spinner-circle");
+        assets.spinner_approach_circle = loader.sprite("spinner-approachcircle");
+        assets.spinner_rpm = loader.sprite("spinner-rpm");
+        assets.spinner_clear = loader.sprite("spinner-clear");
+        assets.spinner_spin = loader.sprite("spinner-spin");
+        assets.spinner_metre = loader.sprite("spinner-metre");
+        assets.spinner_osu = loader.sprite("spinner-osu");
+        assets.spinner_top = loader.sprite("spinner-top");
+        assets.spinner_bottom = loader.sprite("spinner-bottom");
+        assets.spinner_middle = loader.sprite("spinner-middle");
+        assets.spinner_middle2 = loader.sprite("spinner-middle2");
+        assets.spinner_glow = loader.sprite("spinner-glow");
     }
+    assets
 }
 
 fn map_taiko(
@@ -222,147 +240,6 @@ fn map_catch(loader: &mut Loader<'_>, usage: SkinUsage) -> CatchSkinAssets {
     catch
 }
 
-fn map_mania(
-    loader: &mut Loader<'_>,
-    config: &SkinConfig,
-    common: &CommonSkinAssets,
-    keys: u8,
-    usage: SkinUsage,
-) -> ManiaSkinAssets {
-    let mania_cfg = config.mania_keys.get(&keys);
-    let special_style = mania_cfg
-        .and_then(|cfg| cfg.special_style)
-        .unwrap_or_default();
-
-    let columns = (0..keys)
-        .map(|col| {
-            let kind = mania_column_kind(keys, col, special_style);
-            let (key, key_down) = if usage == SkinUsage::Chart {
-                (None, None)
-            } else {
-                let key = loader.sprite_with_default(
-                    mania_cfg.and_then(|cfg| cfg.key_images.get(&col).map(String::as_str)),
-                    &format!("mania-key{kind}"),
-                );
-                let key_down = loader
-                    .sprite_with_default(
-                        mania_cfg.and_then(|cfg| cfg.key_images_down.get(&col).map(String::as_str)),
-                        &format!("mania-key{kind}D"),
-                    )
-                    .or_else(|| key.clone());
-                (key, key_down)
-            };
-            let note = loader.animation_with_default(
-                mania_cfg.and_then(|cfg| cfg.note_images.get(&col).map(String::as_str)),
-                &format!("mania-note{kind}"),
-            );
-            let note_head = loader
-                .animation_with_default(
-                    mania_cfg.and_then(|cfg| cfg.note_images_head.get(&col).map(String::as_str)),
-                    &format!("mania-note{kind}H"),
-                )
-                .or_else(|| note.clone());
-            let note_body = loader.mania_body(
-                mania_cfg.and_then(|cfg| cfg.note_images_body.get(&col).map(String::as_str)),
-                &format!("mania-note{kind}L"),
-            );
-            let note_tail = loader
-                .animation_with_default(
-                    mania_cfg.and_then(|cfg| cfg.note_images_tail.get(&col).map(String::as_str)),
-                    &format!("mania-note{kind}T"),
-                )
-                .or_else(|| note_head.clone());
-
-            ManiaColumnAssets {
-                key,
-                key_down,
-                note,
-                note_head,
-                note_body,
-                note_tail,
-            }
-        })
-        .collect();
-
-    let mut mania = ManiaSkinAssets {
-        columns,
-        ..Default::default()
-    };
-    if usage == SkinUsage::Chart {
-        return mania;
-    }
-    mania.stage_left = loader.sprite_with_default(
-        mania_cfg.and_then(|cfg| cfg.stage_left.as_deref()),
-        "mania-stage-left",
-    );
-    mania.stage_right = loader.sprite_with_default(
-        mania_cfg.and_then(|cfg| cfg.stage_right.as_deref()),
-        "mania-stage-right",
-    );
-    mania.stage_bottom = loader.sprite_with_default(
-        mania_cfg.and_then(|cfg| cfg.stage_bottom.as_deref()),
-        "mania-stage-bottom",
-    );
-    mania.stage_hint = loader.sprite_with_default(
-        mania_cfg.and_then(|cfg| cfg.stage_hint.as_deref()),
-        "mania-stage-hint",
-    );
-    mania.stage_light = loader.sprite_with_default(
-        mania_cfg.and_then(|cfg| cfg.stage_light.as_deref()),
-        "mania-stage-light",
-    );
-    mania.lighting_n = loader.animation_with_default(
-        mania_cfg.and_then(|cfg| cfg.lighting_n.as_deref()),
-        "lightingN",
-    );
-    mania.lighting_l = loader.animation_with_default(
-        mania_cfg.and_then(|cfg| cfg.lighting_l.as_deref()),
-        "lightingL",
-    );
-    if usage == SkinUsage::Full {
-        mania.warning_arrow = loader
-            .sprite_with_default(
-                mania_cfg.and_then(|cfg| cfg.warning_arrow.as_deref()),
-                "mania-warningarrow",
-            )
-            .or_else(|| common.play_warning_arrow.clone());
-    }
-    if usage.feedback() {
-        mania.hit_0 = loader
-            .animation_with_default(mania_cfg.and_then(|cfg| cfg.hit_0.as_deref()), "mania-hit0")
-            .or_else(|| common.hit_0.clone());
-        mania.hit_50 = loader
-            .animation_with_default(
-                mania_cfg.and_then(|cfg| cfg.hit_50.as_deref()),
-                "mania-hit50",
-            )
-            .or_else(|| common.hit_50.clone());
-        mania.hit_100 = loader
-            .animation_with_default(
-                mania_cfg.and_then(|cfg| cfg.hit_100.as_deref()),
-                "mania-hit100",
-            )
-            .or_else(|| common.hit_100.clone());
-        mania.hit_200 = loader.animation_with_default(
-            mania_cfg.and_then(|cfg| cfg.hit_200.as_deref()),
-            "mania-hit200",
-        );
-        mania.hit_300 = loader
-            .animation_with_default(
-                mania_cfg.and_then(|cfg| cfg.hit_300.as_deref()),
-                "mania-hit300",
-            )
-            .or_else(|| common.hit_300.clone());
-        mania.hit_300g = loader
-            .animation_with_default(
-                mania_cfg.and_then(|cfg| cfg.hit_300g.as_deref()),
-                "mania-hit300g",
-            )
-            .or_else(|| common.hit_300g.clone());
-    }
-    mania
-}
-
 fn load_digit(
     loader: &mut Loader<'_>,
     prefix: &str,
@@ -384,27 +261,6 @@ fn load_digit_sprites(loader: &mut Loader<'_>, prefix: &str) -> DigitSprites {
         dot: load_digit(loader, prefix, "score", "dot"),
         percent: load_digit(loader, prefix, "score", "percent"),
         x: load_digit(loader, prefix, "score", "x"),
-    }
-}
-
-/// 按 osu!stable 规则推导 Mania 列默认素材后缀 (`1` / `2` / `S`).
-fn mania_column_kind(keys: u8, col: u8, special_style: ManiaSpecialStyle) -> &'static str {
-    let last = keys.saturating_sub(1);
-    match special_style {
-        ManiaSpecialStyle::Left if col == 0 => return "S",
-        ManiaSpecialStyle::Right if col == last => return "S",
-        _ => {}
-    }
-
-    if keys % 2 == 1 && col == keys / 2 && special_style == ManiaSpecialStyle::None {
-        return "S";
-    }
-
-    let dist_from_edge = col.min(last.saturating_sub(col));
-    if dist_from_edge.is_multiple_of(2) {
-        "1"
-    } else {
-        "2"
     }
 }
 

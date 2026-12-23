@@ -1,4 +1,4 @@
-//! 皮肤素材源抽象与实现, 支持目录, 文件或内存中的 ZIP（.osk/.osz）和内存文件集合。
+//! 皮肤素材源抽象与实现，支持目录，文件或内存中的 ZIP（.osk/.osz）和内存文件集合。
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -33,7 +33,7 @@ pub(crate) fn normalize_path(path: &str) -> Option<String> {
         if segment == ".." {
             return None;
         }
-        // 防止 `./c:/a` 折叠后首段变成盘符, 确保重复调用幂等.
+        // 防止 `./c:/a` 折叠后首段变成盘符，确保重复调用幂等。
         if segments.is_empty() && has_drive_prefix(segment) {
             return None;
         }
@@ -59,7 +59,7 @@ pub(crate) fn read_limited<R: Read>(reader: R, total_read_bytes: &mut u64) -> io
 
     let limit = MAX_FILE_BYTES.min(remaining);
     let mut buf = Vec::new();
-    // 多读 1 字节检测超限; 即使超限或 CRC 失败也计入累计预算.
+    // 多读 1 字节检测超限，即使超限或 CRC 失败也计入累计预算。
     let res = reader.take(limit.saturating_add(1)).read_to_end(&mut buf);
     *total_read_bytes = total_read_bytes.saturating_add(buf.len() as u64);
     res?;
@@ -104,7 +104,7 @@ impl DirSkinSource {
                 }
 
                 let entry = entry?;
-                // 不跟随符号链接, 避免越出根目录.
+                // 不跟随符号链接，避免越出根目录。
                 let file_type = entry.file_type()?;
                 let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                     continue;
@@ -142,6 +142,35 @@ impl SkinSource for DirSkinSource {
         };
         let file = File::open(file_path)?;
         read_limited(file, &mut self.total_read_bytes).map(Some)
+    }
+}
+
+/// 会话持有压缩数据，第一次需要皮肤时才解析中央目录。Bytes 与游标共享底层分配。
+pub struct SkinArchive {
+    bytes: bytes::Bytes,
+    source: Option<ZipSkinSource<Cursor<bytes::Bytes>>>,
+}
+
+impl SkinArchive {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes: bytes.into(),
+            source: None,
+        }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn begin_load(&mut self) -> io::Result<&mut dyn SkinSource> {
+        if self.source.is_none() {
+            self.source = Some(ZipSkinSource::from_bytes(self.bytes.clone())?);
+        }
+        let source = self.source.as_mut().expect("压缩包已建立索引");
+        // 读取限额针对一次映射，切换模式或重新启用覆盖不沿用上次的消耗。
+        source.total_read_bytes = 0;
+        Ok(source)
     }
 }
 

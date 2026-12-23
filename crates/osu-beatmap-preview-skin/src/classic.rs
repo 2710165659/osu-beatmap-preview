@@ -115,6 +115,35 @@ impl SkinSource for ClassicSource {
     }
 }
 
+// 未触发 Classic 时不打开 DLL，打开失败只报告一次，其他来源仍可正常使用。
+pub struct DeferredClassic {
+    path: Option<std::path::PathBuf>,
+    source: Option<ClassicSource>,
+}
+
+impl DeferredClassic {
+    pub fn new(path: std::path::PathBuf) -> Self {
+        Self {
+            path: Some(path),
+            source: None,
+        }
+    }
+}
+
+impl SkinSource for DeferredClassic {
+    fn read(&mut self, path: &str) -> std::io::Result<Option<Vec<u8>>> {
+        if let Some(dll) = self.path.take() {
+            self.source = Some(ClassicSource::open(&dll).map_err(|error| {
+                std::io::Error::new(error.kind(), format!("{}: {error}", dll.display()))
+            })?);
+        }
+        match &mut self.source {
+            Some(source) => source.read(path),
+            None => Ok(None),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

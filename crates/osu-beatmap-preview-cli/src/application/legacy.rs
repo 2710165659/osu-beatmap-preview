@@ -287,7 +287,7 @@ fn generate_preview_inner(
         acquired.archive,
         &beatmap,
         &plan,
-        super::skin::usage(&plan, false),
+        false,
     )?;
     // 原子写入保证失败的渲染不会触碰最终路径，因此已有的有效缓存仍会保留；
     // 临时文件（若存在）由写入器负责清理。

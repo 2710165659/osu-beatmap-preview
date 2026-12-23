@@ -28,16 +28,6 @@ impl WebGpuSession {
         let storyboard =
             build_storyboard(&content, &bytes).map_err(|error| JsValue::from_str(&error))?;
         let osz_bytes = (!is_plain_osu(&bytes)).then_some(bytes);
-        let skin = if self.beatmap_skin_override && osz_bytes.is_some() {
-            Some(build_session_skin(
-                &self.inner,
-                self.skin_bytes.as_deref(),
-                osz_bytes.as_deref(),
-                true,
-            )?)
-        } else {
-            None
-        };
         let background = content
             .background
             .as_deref()
@@ -56,6 +46,7 @@ impl WebGpuSession {
             video.set_capture_limit(self.gpu.config.width, self.gpu.config.height);
         }
 
+        self.skins.replace_map(&mut self.inner, osz_bytes)?;
         if let Some(source) = background.as_ref() {
             self.inner
                 .set_background(decode::dim_background(source, dim))
@@ -68,10 +59,6 @@ impl WebGpuSession {
         self.inner.clear_background_video();
         self.video_showing = false;
         self.video = video;
-        if let Some(skin) = skin {
-            self.inner.set_skin(skin).map_err(js_error)?;
-        }
-        self.osz_bytes = osz_bytes;
         self.inner.set_storyboard(storyboard);
         self.inner.set_music(music);
         self.custom_samples = content.samples;

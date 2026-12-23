@@ -21,6 +21,8 @@ fn textures(names: &[&str]) -> MemorySkinSource {
 const STANDARD: SkinTarget = SkinTarget {
     mode: GameMode::Standard,
     keys: 0,
+    has_holds: true,
+    has_spinner: true,
 };
 
 #[test]
@@ -69,7 +71,11 @@ fn only_mode_specific_beatmap_resources_or_combo_font_enable_classic() {
         (Mania, "mania-key1"),
         (Mania, "mania-key1-0"),
     ] {
-        let target = SkinTarget { mode, keys: 4 };
+        let target = SkinTarget {
+            mode,
+            keys: 4,
+            ..STANDARD
+        };
         for name in [
             trigger,
             "score-0",
@@ -171,6 +177,7 @@ fn mania_chart_uses_current_key_count_and_skips_hud_and_stage() {
         let target = SkinTarget {
             mode: GameMode::Mania,
             keys,
+            ..STANDARD
         };
         let loaded = target.load(Some(&mut user), None, None, SkinUsage::Chart);
         let skin = loaded.skin;
@@ -179,5 +186,75 @@ fn mania_chart_uses_current_key_count_and_skips_hud_and_stage() {
         assert!(skin.common.score_digits.digits[0].is_none());
         assert!(skin.common.cursor.is_none());
         assert!(skin.mania.stage_left.is_none());
+    }
+}
+
+#[test]
+fn chart_loads_only_visible_animation_frames_and_respects_hold_mods() {
+    use osu_beatmap_preview_core::model::mods::ModSettings;
+    let beatmap = osu_beatmap_preview_core::parse_beatmap_bytes(
+        b"osu file format v14\n\
+           [General]\nMode:3\n\
+           [Difficulty]\nCircleSize:4\n\
+           [TimingPoints]\n0,500,4,1,0,100,1,0\n\
+           [HitObjects]\n64,192,1000,1,0\n64,192,1500,1,0\n",
+    )
+    .unwrap();
+    let mut source = textures(&[
+        "mania-note1-0",
+        "mania-note1-1",
+        "mania-note1L",
+        "mania-key1",
+        "mania-stage-bottom",
+        "score-0",
+    ]);
+    let target = SkinTarget::for_preview(GameMode::Mania, &beatmap, None);
+    let chart = target
+        .load(Some(&mut source), None, None, SkinUsage::Chart)
+        .skin;
+    let lane = &chart.mania.columns[0];
+    assert_eq!(lane.note.as_ref().unwrap().frames().len(), 1);
+    assert!(lane.note_body.is_none() && lane.key.is_none());
+    let inverse = ModSettings {
+        inverse: true,
+        ..Default::default()
+    };
+    let target = SkinTarget::for_preview(GameMode::Mania, &beatmap, Some(&inverse));
+    let preview = target
+        .load(
+            Some(&mut source),
+            None,
+            None,
+            SkinUsage::Preview { show_player: false },
+        )
+        .skin;
+    let lane = &preview.mania.columns[0];
+    assert_eq!(lane.note.as_ref().unwrap().frames().len(), 2);
+    assert!(lane.note_body.is_some() && lane.key.is_some());
+    assert!(preview.mania.stage_bottom.is_some());
+    assert!(preview.common.score_digits.digits[0].is_none());
+}
+
+#[test]
+fn switching_archive_layers_reuses_the_same_user_entries() {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("Skin.ini", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"[Colours]\nSliderBorder: 17,34,51").unwrap();
+    let mut archive = SkinArchive::new(zip.finish().unwrap().into_inner());
+    let mut map = textures(&["hitcircle"]);
+    for enabled in [false, true, false] {
+        let loaded = STANDARD.load(
+            Some(archive.begin_load().unwrap()),
+            enabled.then_some(&mut map as &mut dyn SkinSource),
+            None,
+            SkinUsage::Preview { show_player: false },
+        );
+        assert_eq!(
+            loaded.skin.config.colours.slider_border,
+            Some([17, 34, 51, 255])
+        );
+        assert_eq!(loaded.skin.standard.hit_circle.is_some(), enabled);
     }
 }

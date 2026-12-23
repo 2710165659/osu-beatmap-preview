@@ -3,7 +3,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod classic;
 #[cfg(not(target_arch = "wasm32"))]
-pub use classic::ClassicSource;
+pub use classic::{ClassicSource, DeferredClassic};
 
 mod decode;
 mod ini;
@@ -12,11 +12,11 @@ mod source;
 
 use osu_beatmap_preview_core::render::geometry::GameMode;
 use osu_beatmap_preview_core::skin::{Skin, SkinConfig, SkinOrigin};
-use osu_beatmap_preview_core::{Beatmap, RealtimeMode};
+use osu_beatmap_preview_core::{model::mods::ModSettings, Beatmap};
 
 use decode::Loader;
 pub use ini::parse_skin_ini;
-pub use source::{DirSkinSource, MemorySkinSource, SkinSource, ZipSkinSource};
+pub use source::{DirSkinSource, MemorySkinSource, SkinArchive, SkinSource, ZipSkinSource};
 
 #[derive(Debug)]
 pub struct LoadedSkin {
@@ -35,31 +35,46 @@ impl LoadedSkin {
 pub struct SkinTarget {
     mode: GameMode,
     keys: u8,
+    has_holds: bool,
+    has_spinner: bool,
 }
 
 impl SkinTarget {
     pub fn new(mode: GameMode, beatmap: &Beatmap) -> Self {
         let keys = if mode == GameMode::Mania {
-            osu_beatmap_preview_core::render::cpu::modes::mania::resolve_key_count(beatmap)
+            osu_beatmap_preview_core::render::shared::mania::utils::resolve_key_count(beatmap)
                 .ok()
                 .and_then(|keys| u8::try_from(keys).ok())
                 .unwrap_or(4)
         } else {
             0
         };
-        Self { mode, keys }
+        let has_holds = mode == GameMode::Mania;
+        let has_spinner = mode == GameMode::Standard
+            && beatmap
+                .hit_objects
+                .as_standard()
+                .is_none_or(|objects| objects.iter().any(|o| o.hit_type & 8 != 0));
+        Self {
+            mode,
+            keys,
+            has_holds,
+            has_spinner,
+        }
     }
 
-    pub fn realtime(mode: RealtimeMode, beatmap: &Beatmap) -> Self {
-        Self::new(
-            match mode {
-                RealtimeMode::Standard => GameMode::Standard,
-                RealtimeMode::Taiko => GameMode::Taiko,
-                RealtimeMode::Catch => GameMode::Catch,
-                RealtimeMode::Mania => GameMode::Mania,
-            },
-            beatmap,
-        )
+    /// 导出时已知最终 Mod。实时会话可随时切换 IN，回放也可能重建长按，需保留完整列素材。
+    pub fn for_preview(mode: GameMode, beatmap: &Beatmap, mods: Option<&ModSettings>) -> Self {
+        let mut target = Self::new(mode, beatmap);
+        if mode == GameMode::Mania {
+            target.has_holds = !mods.is_some_and(|m| m.hold_off)
+                && (mods.is_some_and(|m| m.inverse)
+                    || beatmap
+                        .hit_objects
+                        .as_mania()
+                        .is_none_or(|notes| notes.iter().any(|n| n.is_long_note)));
+        }
+        target
     }
 
     /// 谱面层只覆盖素材，配置始终取自用户皮肤。
@@ -97,7 +112,11 @@ impl SkinTarget {
                 loader.add_classic(classic);
             }
         }
-        let skin = mapping::map_skin(&mut loader, config, self.mode, self.keys, usage);
+        // 长图只绘制第零帧，探测回退层时不改变取图规则。
+        if usage == SkinUsage::Chart {
+            loader.first_frame_only();
+        }
+        let skin = mapping::map_skin(&mut loader, config, self, usage);
         let has_textures = loader.has_textures;
         diagnostics.extend(loader.diagnostics);
         LoadedSkin {
@@ -135,6 +154,16 @@ pub enum SkinUsage {
 }
 
 impl SkinUsage {
+    pub fn for_output(mode: GameMode, png: bool, replay: bool, show_player: bool) -> Self {
+        if png && mode != GameMode::Standard {
+            Self::Chart
+        } else if replay {
+            Self::Replay
+        } else {
+            Self::Preview { show_player }
+        }
+    }
+
     fn feedback(self) -> bool {
         matches!(self, Self::Full | Self::Replay)
     }
@@ -150,7 +179,13 @@ pub fn load_skin<'a>(
     mode: GameMode,
     keys: u8,
 ) -> LoadedSkin {
-    SkinTarget { mode, keys }.load(user, beatmap, None, SkinUsage::Full)
+    SkinTarget {
+        mode,
+        keys,
+        has_holds: true,
+        has_spinner: true,
+    }
+    .load(user, beatmap, None, SkinUsage::Full)
 }
 
 #[cfg(test)]

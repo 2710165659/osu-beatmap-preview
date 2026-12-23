@@ -18,6 +18,18 @@ pub enum GameMode {
     Mania,
 }
 
+impl GameMode {
+    pub fn from_id(value: i32) -> Option<Self> {
+        match value {
+            0 => Some(Self::Standard),
+            1 => Some(Self::Taiko),
+            2 => Some(Self::Catch),
+            3 => Some(Self::Mania),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     Png,
