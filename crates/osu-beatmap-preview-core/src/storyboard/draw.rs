@@ -231,31 +231,47 @@ pub fn draw_transformed_sprite(
                 }
                 sample_bilinear_clamped(texture, u, v)
             };
-            let alpha = (sampled[3] / 255.0 * alpha_factor).clamp(0.0, 1.0);
-            if alpha <= 0.0 {
-                continue;
-            }
-            let source = round_channels(f32x4::new(sampled) * colour);
             let index = (py as u32 * canvas.w + px as u32) as usize * 4;
-            let dst = &mut canvas.data[index..index + 4];
-            let target = f32x4::new([dst[0] as f32, dst[1] as f32, dst[2] as f32, 0.0]);
-            let alpha_vector = f32x4::splat(alpha);
-            let blended = if additive {
-                target + source * alpha_vector
-            } else {
-                source * alpha_vector + target * f32x4::splat(1.0 - alpha)
-            };
-            let channels = round_channels(blended).trunc_int().to_array();
-            for channel in 0..3 {
-                dst[channel] = channels[channel] as u8;
-            }
-            if additive {
-                // osu! 的 Additive = (SrcAlpha, One)：dst += src × alpha。
-                dst[3] = rounded_channel(dst[3] as f32 + alpha * 255.0);
-            } else {
-                dst[3] = rounded_channel((alpha + dst[3] as f32 / 255.0 * (1.0 - alpha)) * 255.0);
-            }
+            blend_sample(
+                &mut canvas.data[index..index + 4],
+                sampled,
+                colour,
+                alpha_factor,
+                additive,
+            );
         }
+    }
+}
+
+#[inline]
+pub(crate) fn blend_sample(
+    dst: &mut [u8],
+    sampled: [f32; 4],
+    colour: f32x4,
+    alpha_factor: f32,
+    additive: bool,
+) {
+    let alpha = (sampled[3] / 255.0 * alpha_factor).clamp(0.0, 1.0);
+    if alpha <= 0.0 {
+        return;
+    }
+    let source = round_channels(f32x4::new(sampled) * colour);
+    let target = f32x4::new([dst[0] as f32, dst[1] as f32, dst[2] as f32, 0.0]);
+    let alpha_vector = f32x4::splat(alpha);
+    let blended = if additive {
+        target + source * alpha_vector
+    } else {
+        source * alpha_vector + target * f32x4::splat(1.0 - alpha)
+    };
+    let channels = round_channels(blended).trunc_int().to_array();
+    for channel in 0..3 {
+        dst[channel] = channels[channel] as u8;
+    }
+    if additive {
+        // osu! 的 Additive = (SrcAlpha, One)：dst += src × alpha。
+        dst[3] = rounded_channel(dst[3] as f32 + alpha * 255.0);
+    } else {
+        dst[3] = rounded_channel((alpha + dst[3] as f32 / 255.0 * (1.0 - alpha)) * 255.0);
     }
 }
 
@@ -271,7 +287,7 @@ fn rounded_channel(value: f32) -> u8 {
 /// 双线性采样（clamp-to-edge，与 osu! 的纹理 WrapMode 一致）。
 ///
 /// 采样坐标是「像素空间」（0..w），纹理像素中心在半整数处。
-fn sample_bilinear_clamped(texture: &Img, u: f32, v: f32) -> [f32; 4] {
+pub(crate) fn sample_bilinear_clamped(texture: &Img, u: f32, v: f32) -> [f32; 4] {
     sample_bilinear_axes(
         texture,
         sample_axis(u, texture.w),

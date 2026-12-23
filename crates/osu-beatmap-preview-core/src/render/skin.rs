@@ -1,4 +1,4 @@
-//! 皮肤贴图的场景变换和提交前裁剪.
+//! 皮肤贴图的场景变换和提交前裁剪。
 
 use super::canvas::Img;
 use super::scene::{SceneRect, SpriteSpec};
@@ -21,6 +21,9 @@ pub(crate) fn draw_cpu(
     spec: SpriteSpec,
     clip: Option<SceneRect>,
 ) {
+    if sprite.transparent {
+        return;
+    }
     let bounds = SceneRect {
         x: 0.0,
         y: 0.0,
@@ -57,7 +60,7 @@ pub(super) fn visible(spec: &SpriteSpec, clip: SceneRect) -> bool {
     if spec.color[3] == 0 || w == 0.0 || h == 0.0 || clip.width <= 0.0 || clip.height <= 0.0 {
         return false;
     }
-    // 负尺寸翻转时锚点偏移保留符号, 外接矩形的半径只取绝对值.
+    // 负尺寸翻转时锚点偏移保留符号，外接矩形的半径只取绝对值。
     let dx = (0.5 - spec.origin[0]) * w;
     let dy = (0.5 - spec.origin[1]) * h;
     let (sin, cos) = spec.rotation.sin_cos();
@@ -70,7 +73,7 @@ pub(super) fn visible(spec: &SpriteSpec, clip: SceneRect) -> bool {
     if cx.abs() >= rx + clip.width * 0.5 || cy.abs() >= ry + clip.height * 0.5 {
         return false;
     }
-    // 旋转后还需沿贴图自身的两条轴检查, 避免仅外接矩形擦过视口角落.
+    // 旋转后还需沿贴图自身的两条轴检查，避免仅外接矩形擦过视口角落。
     spec.rotation == 0.0
         || ((cx * cos + cy * sin).abs() * 2.0
             < w.abs() + clip.width * cos.abs() + clip.height * sin.abs()

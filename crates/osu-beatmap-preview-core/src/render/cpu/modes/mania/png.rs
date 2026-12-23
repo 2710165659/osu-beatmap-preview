@@ -8,6 +8,7 @@ use crate::processing::timeline::TimeAxis;
 use crate::render::canvas::{Img, Rgba};
 use crate::render::geometry::{output_scale, GameMode, OutputFormat, MANIA_PLAYFIELD_HEIGHT};
 use crate::render::scene::SceneRect;
+use crate::render::shared::draw::SkinnedImg;
 use crate::render::shared::mania::notes::{NoteColors, NoteParts, NotePosition, NoteStyle};
 use crate::render::text::{draw_text, text_size};
 use crate::skin::Skin;
@@ -214,10 +215,10 @@ fn draw_png_objects(
     layout: &ManiaPngLayout,
     skin: Option<&Skin>,
 ) {
+    let sizing = mania_constants::png::sizing();
     let styles = skin.map(|skin| {
         let scale = output_scale(GameMode::Mania, OutputFormat::Png);
         let unit_scale = (MANIA_PLAYFIELD_HEIGHT * scale / 480.0) as f32;
-        let sizing = mania_constants::png::sizing();
         NoteStyle::for_columns(
             skin,
             &layout.lane_widths,
@@ -227,126 +228,144 @@ fn draw_png_objects(
             sizing.NOTE_SIDE_PADDING,
         )
     });
+    let first = png_column_left(0, layout);
+    let notes = ChartNotes {
+        sizing,
+        layout,
+        palette,
+        skin: skin.zip(styles.as_deref()),
+        first,
+        stride: png_column_left(1, layout) - first,
+        top: png_chart_top(),
+        pixels_per_ms: crate::config::current()
+            .render
+            .mania
+            .png
+            .sizing
+            .PIXELS_PER_MS,
+    };
+    let mut canvas = SkinnedImg::chart(image);
     for object in objects {
-        draw_png_hit_object(image, object, palette, layout, skin.zip(styles.as_deref()));
+        notes.draw(&mut canvas, object);
     }
 }
 
-fn draw_png_hit_object(
-    image: &mut Img,
-    hit_object: &ManiaHitObject,
-    palette: &[Rgba],
-    layout: &ManiaPngLayout,
-    skin: Option<(&Skin, &[NoteStyle])>,
-) {
-    let mania_png_sizing = mania_constants::png::sizing();
-    let start_column =
-        (hit_object.start_time.div_euclid(layout.time_per_column)).min(layout.column_count - 1);
-    let end_column =
-        (hit_object.end_time.div_euclid(layout.time_per_column)).min(layout.column_count - 1);
-    let lane = (hit_object.lane.max(0) as usize).min(palette.len() - 1);
-    let lane_color = palette[lane];
-    let hold_color = darken(lane_color, 0.5);
-    let skinned = skin.map(|(skin, styles)| {
-        let parts = NoteParts::new(
-            skin.mania.columns.get(lane),
-            hit_object.is_long_note,
-            0.0,
-            60.0,
-            0.0,
-        );
-        (&styles[lane], parts)
-    });
+struct ChartNotes<'a> {
+    sizing: mania_constants::png::Sizing,
+    layout: &'a ManiaPngLayout,
+    palette: &'a [Rgba],
+    skin: Option<(&'a Skin, &'a [NoteStyle])>,
+    first: i64,
+    stride: i64,
+    top: i64,
+    pixels_per_ms: f64,
+}
 
-    for column_index in start_column..=end_column {
-        let column_left = png_column_left(column_index, layout);
-        let lane_area_left = column_left + mania_png_sizing.LEFT_PANEL_WIDTH;
-        let chart_top = png_chart_top();
-        let chart_axis_top = chart_top + layout.top_buffer;
-        let chart_bottom = chart_axis_top + layout.column_height;
-        let col_x = lane_area_left
-            + layout.lane_left_offsets[lane]
-            + lane as i64 * mania_png_sizing.LANE_GAP;
-        let column_time = column_index * layout.time_per_column;
-        let y_at = |time: i64| {
-            chart_bottom
-                - round_half_even(
-                    (time - column_time) as f64
-                        * crate::config::current()
-                            .render
-                            .mania
-                            .png
-                            .sizing
-                            .PIXELS_PER_MS,
-                )
-        };
-        if let Some((style, parts)) = &skinned {
-            // 跨列长条使用完整起止时间，换列只改变裁剪窗口。顶部留白仅容纳本列的端点。
-            let top = if column_index == end_column {
-                chart_top
-            } else {
-                chart_axis_top
-            };
-            let clip = SceneRect {
-                x: col_x as f32,
-                y: top as f32,
-                width: layout.lane_widths[lane] as f32,
-                height: (chart_bottom - top) as f32,
-            };
-            let start = y_at(hit_object.start_time);
-            style.draw(
-                image,
-                clip,
-                parts,
-                NotePosition {
-                    start,
-                    head: (column_index == start_column).then_some(start),
-                    tail: y_at(hit_object.end_time),
-                },
-                NoteColors {
-                    tint: [255; 4],
-                    head: lane_color,
-                    body: hold_color,
-                },
-                |_, a| a,
+impl ChartNotes<'_> {
+    fn draw(&self, canvas: &mut SkinnedImg<'_>, hit_object: &ManiaHitObject) {
+        let mania_png_sizing = self.sizing;
+        let layout = self.layout;
+        let palette = self.palette;
+        let start_column =
+            (hit_object.start_time.div_euclid(layout.time_per_column)).min(layout.column_count - 1);
+        let end_column =
+            (hit_object.end_time.div_euclid(layout.time_per_column)).min(layout.column_count - 1);
+        let lane = (hit_object.lane.max(0) as usize).min(palette.len() - 1);
+        let lane_color = palette[lane];
+        let hold_color = darken(lane_color, 0.5);
+        let skinned = self.skin.map(|(skin, styles)| {
+            let parts = NoteParts::new(
+                skin.mania.columns.get(lane),
+                hit_object.is_long_note,
+                0.0,
+                60.0,
+                0.0,
             );
-            continue;
-        }
-        let lane_left = col_x + mania_png_sizing.NOTE_SIDE_PADDING;
-        let lane_right =
-            lane_left + layout.lane_widths[lane] - mania_png_sizing.NOTE_SIDE_PADDING * 2;
-        let segment_start = hit_object
-            .start_time
-            .max(column_index * layout.time_per_column);
-        let segment_end = hit_object
-            .end_time
-            .min((column_index + 1) * layout.time_per_column);
-        let y_start = y_at(segment_start);
-        let y_end = y_at(segment_end);
-        if hit_object.is_long_note {
-            let body_top = chart_top.max(y_end.min(y_start - mania_png_sizing.NOTE_HEAD_HEIGHT));
-            let body_bottom = chart_bottom.min(y_start);
-            if body_top < body_bottom {
-                image.set_rect_size(
-                    lane_left,
-                    body_top,
-                    lane_right - lane_left,
-                    body_bottom - body_top,
-                    hold_color,
+            (&styles[lane], parts)
+        });
+
+        for column_index in start_column..=end_column {
+            let column_left = self.first + column_index * self.stride;
+            let lane_area_left = column_left + mania_png_sizing.LEFT_PANEL_WIDTH;
+            let chart_top = self.top;
+            let chart_axis_top = chart_top + layout.top_buffer;
+            let chart_bottom = chart_axis_top + layout.column_height;
+            let col_x = lane_area_left
+                + layout.lane_left_offsets[lane]
+                + lane as i64 * mania_png_sizing.LANE_GAP;
+            let column_time = column_index * layout.time_per_column;
+            let y_at = |time: i64| {
+                chart_bottom - round_half_even((time - column_time) as f64 * self.pixels_per_ms)
+            };
+            if let Some((style, parts)) = &skinned {
+                // 跨列长条使用完整起止时间，换列只改变裁剪窗口。顶部留白仅容纳本列的端点。
+                let top = if column_index == end_column {
+                    chart_top
+                } else {
+                    chart_axis_top
+                };
+                let clip = SceneRect {
+                    x: col_x as f32,
+                    y: top as f32,
+                    width: layout.lane_widths[lane] as f32,
+                    height: (chart_bottom - top) as f32,
+                };
+                let start = y_at(hit_object.start_time);
+                style.draw(
+                    canvas,
+                    clip,
+                    parts,
+                    NotePosition {
+                        start,
+                        head: (column_index == start_column).then_some(start),
+                        tail: y_at(hit_object.end_time),
+                    },
+                    NoteColors {
+                        tint: [255; 4],
+                        head: lane_color,
+                        body: hold_color,
+                    },
+                    |_, a| a,
                 );
+                continue;
             }
-        }
-        if !hit_object.is_long_note || column_index == start_column {
-            let head_top = chart_top.max(y_start - mania_png_sizing.NOTE_HEAD_HEIGHT);
-            let head_bottom = chart_bottom.min(y_start);
-            if head_top < head_bottom {
-                image.set_rect_size(
-                    lane_left,
-                    head_top,
-                    lane_right - lane_left,
-                    head_bottom - head_top,
-                    lane_color,
-                );
+            let lane_left = col_x + mania_png_sizing.NOTE_SIDE_PADDING;
+            let lane_right =
+                lane_left + layout.lane_widths[lane] - mania_png_sizing.NOTE_SIDE_PADDING * 2;
+            let segment_start = hit_object
+                .start_time
+                .max(column_index * layout.time_per_column);
+            let segment_end = hit_object
+                .end_time
+                .min((column_index + 1) * layout.time_per_column);
+            let y_start = y_at(segment_start);
+            let y_end = y_at(segment_end);
+            if hit_object.is_long_note {
+                let body_top =
+                    chart_top.max(y_end.min(y_start - mania_png_sizing.NOTE_HEAD_HEIGHT));
+                let body_bottom = chart_bottom.min(y_start);
+                if body_top < body_bottom {
+                    canvas.image.set_rect_size(
+                        lane_left,
+                        body_top,
+                        lane_right - lane_left,
+                        body_bottom - body_top,
+                        hold_color,
+                    );
+                }
+            }
+            if !hit_object.is_long_note || column_index == start_column {
+                let head_top = chart_top.max(y_start - mania_png_sizing.NOTE_HEAD_HEIGHT);
+                let head_bottom = chart_bottom.min(y_start);
+                if head_top < head_bottom {
+                    canvas.image.set_rect_size(
+                        lane_left,
+                        head_top,
+                        lane_right - lane_left,
+                        head_bottom - head_top,
+                        lane_color,
+                    );
+                }
             }
         }
     }

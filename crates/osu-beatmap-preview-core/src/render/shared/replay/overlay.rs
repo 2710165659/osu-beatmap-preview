@@ -142,19 +142,28 @@ impl OverlayCanvas for Img {
     }
 }
 
-/// 为 CPU 像素画布附加皮肤与当前时间戳, 供共享 OverlayCanvas 路径复用.
+/// 为 CPU 像素画布附加皮肤与当前时间戳，供共享 OverlayCanvas 路径复用。
 pub(crate) struct SkinnedImg<'a> {
     pub(crate) image: &'a mut Img,
     pub(crate) skin: Option<&'a Arc<Skin>>,
     pub(crate) time_ms: i64,
+    cache: Option<crate::render::cpu::skin::SpriteCache>,
 }
 
 impl<'a> SkinnedImg<'a> {
+    pub(crate) fn chart(image: &'a mut Img) -> Self {
+        Self {
+            cache: Some(Default::default()),
+            ..Self::new(image, None, 0)
+        }
+    }
+
     pub(crate) fn new(image: &'a mut Img, skin: Option<&'a Arc<Skin>>, time_ms: i64) -> Self {
         Self {
             image,
             skin,
             time_ms,
+            cache: None,
         }
     }
 }
@@ -174,7 +183,11 @@ impl OverlayCanvas for SkinnedImg<'_> {
         self.image.skin_sprite(sprite, spec);
     }
     fn skin_sprite_clipped(&mut self, sprite: &SkinSprite, spec: SpriteSpec, clip: SceneRect) {
-        self.image.skin_sprite_clipped(sprite, spec, clip);
+        if let Some(cache) = &mut self.cache {
+            cache.draw(self.image, sprite, spec, clip);
+        } else {
+            self.image.skin_sprite_clipped(sprite, spec, clip);
+        }
     }
     fn dimensions(&self) -> (u32, u32) {
         self.image.dimensions()

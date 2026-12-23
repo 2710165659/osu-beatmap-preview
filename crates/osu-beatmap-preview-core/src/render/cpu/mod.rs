@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::render::canvas::Img;
 
 pub mod modes;
+pub(crate) mod skin;
 
 /// 已完成预计算的动画帧序列，由平台层决定编码为 GIF、视频或其他格式。
 #[derive(Clone)]
