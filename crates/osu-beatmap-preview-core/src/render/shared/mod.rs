@@ -9,7 +9,6 @@ pub mod replay;
 pub mod standard;
 pub mod taiko;
 
-#[cfg(feature = "replay")]
 pub mod catch;
 
 pub mod mania;

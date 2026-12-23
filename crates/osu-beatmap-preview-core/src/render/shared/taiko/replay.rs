@@ -218,7 +218,6 @@ impl ReplayRenderPlan {
                 event.result,
                 event.id,
                 position,
-                scale,
                 self.layout.row_height,
                 age,
             );

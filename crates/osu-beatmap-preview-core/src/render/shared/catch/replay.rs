@@ -1,5 +1,5 @@
 //! Catch 回放共享画面：真实接盘、堆叠与拖尾，复用主模式 HUD 和按键布局。
-use super::replay::{
+use crate::render::shared::replay::{
     feedback::{self, FeedbackVisuals},
     font::ArgonFont,
     hud::{self, HudLayout, HudVisuals},
@@ -200,7 +200,7 @@ impl ReplayRenderPlan {
                     object.scale_factor,
                 );
                 let alpha = ((1.0 - age / 250.0).clamp(0.0, 1.0) * 255.0).round() as u8;
-                if crate::render::cpu::modes::catch::drawing::draw_catch_object_skin(
+                if super::skin::draw_catch_object_skin(
                     skin,
                     object,
                     center,
@@ -339,12 +339,12 @@ mod tests {
         config.render.standard.mp4.SCALE = 2.0;
         crate::config::with_config(Arc::new(config), || {
             let map = crate::parse_beatmap_bytes(include_bytes!(
-                "../../../../osu-beatmap-preview-web/test/fixtures/replay-catch.osu"
+                "../../../../../osu-beatmap-preview-web/test/fixtures/replay-catch.osu"
             ))
             .unwrap();
             let document = Arc::new(
                 parse_osr(include_bytes!(
-                    "../../../../osu-beatmap-preview-web/test/fixtures/replay-catch.osr"
+                    "../../../../../osu-beatmap-preview-web/test/fixtures/replay-catch.osr"
                 ))
                 .unwrap(),
             );

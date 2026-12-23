@@ -12,7 +12,6 @@ use crate::render::cpu::modes::taiko::animation_render::{
     PreparedTaikoHitObject,
 };
 use crate::render::cpu::modes::taiko::constants::*;
-use crate::render::cpu::modes::taiko::skin::{draw_track_background, draw_track_effects};
 use crate::render::cpu::modes::taiko::timing::{
     apply_taiko_object_mods, effective_overall_difficulty, effective_slider_multiplier,
     effective_timing_points, taiko_hit_objects,
@@ -20,6 +19,7 @@ use crate::render::cpu::modes::taiko::timing::{
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
 use crate::render::shared::taiko::beat::{BeatTimeline, TaikoFrame};
+use crate::render::shared::taiko::skin::{draw_track_background, draw_track_effects};
 use crate::render::wgpu::RealtimeFrameSource;
 use std::cell::RefCell;
 use std::sync::Arc;

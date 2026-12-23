@@ -1,10 +1,10 @@
 //! Taiko 皮肤的轨道、鼓面、音符、连打和转盘绘制。
 
-use super::animation_render::{
+use crate::render::cpu::modes::taiko::animation_render::{
     gif_row_center_y, gif_row_top, hidden_alpha, judgement_line_x, object_x, AnimationLayout,
     PreparedTaikoHitObject,
 };
-use super::constants::*;
+use crate::render::cpu::modes::taiko::constants::*;
 use crate::render::scene::SpriteSpec;
 use crate::render::shared::draw::OverlayCanvas;
 use crate::render::shared::taiko::beat::TaikoFrame;
@@ -31,7 +31,7 @@ fn tinted_centered(position: [f32; 2], size: [f32; 2], rgb: [u8; 3], alpha: f64)
     spec
 }
 
-/// 皮肤是否提供了任意轨道背景或判定目标贴图.
+/// 皮肤是否提供了任意轨道背景或判定目标贴图。
 #[cfg(feature = "replay")]
 pub(crate) fn has_track_skin(skin: &Skin) -> bool {
     let taiko = &skin.taiko;
@@ -269,7 +269,7 @@ pub(crate) fn draw_note_sprite(
     true
 }
 
-pub(super) fn draw_drumroll(
+pub(crate) fn draw_drumroll(
     target: &mut impl OverlayCanvas,
     hit_object: &PreparedTaikoHitObject,
     layout: &AnimationLayout,
@@ -400,7 +400,7 @@ pub(super) fn draw_drumroll(
     true
 }
 
-pub(super) fn draw_swell(
+pub(crate) fn draw_swell(
     target: &mut impl OverlayCanvas,
     sprite: &SkinSprite,
     center: [f32; 2],
@@ -415,7 +415,7 @@ pub(super) fn draw_swell(
     );
 }
 
-/// 尝试使用皮肤绘制单侧鼓面按下高亮 (`drum_inner` / `drum_outer`, 右侧水平翻转).
+/// 尝试使用皮肤绘制单侧鼓面按下高亮 (`drum_inner` / `drum_outer`，右侧水平翻转)。
 pub(crate) fn draw_drum_press_skinned(
     target: &mut impl OverlayCanvas,
     layout: &AnimationLayout,

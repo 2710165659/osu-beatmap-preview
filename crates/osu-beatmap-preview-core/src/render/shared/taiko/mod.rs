@@ -4,3 +4,4 @@ pub mod beat;
 mod feedback;
 #[cfg(feature = "replay")]
 pub mod replay;
+pub(crate) mod skin;

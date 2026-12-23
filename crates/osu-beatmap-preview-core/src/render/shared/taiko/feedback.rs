@@ -10,10 +10,10 @@ pub(super) fn draw_judgement(
     result: HitResult,
     event_id: usize,
     position: [f64; 2],
-    scale: f64,
     lane_height: i64,
     age: f64,
 ) -> bool {
+    let scale = lane_height as f64 / crate::render::cpu::modes::taiko::constants::TAIKO_BASE_HEIGHT;
     // TaikoArgonSkinTransformer 对 PRO 的 Great 返回空组件，文字和环形粒子一并隐藏。
     // 命中物件的飞行动画由独立绘制流程处理，不受判定组件可见性影响。
     let (label, small, large, travel) = match result {
@@ -162,7 +162,7 @@ mod tests {
     fn taiko_pro_results_use_game_particle_counts_and_text_motion() {
         let visuals = FeedbackVisuals::new_taiko(1.0, None);
         let position = [120.0, 200.0];
-        let lane_height = 100;
+        let lane_height = 200;
         for (result, expected_count) in [
             (HitResult::Ok, 5),
             (HitResult::Meh, 4),
@@ -175,7 +175,6 @@ mod tests {
                 result,
                 10,
                 position,
-                1.0,
                 lane_height,
                 0.0,
             ));
@@ -213,7 +212,6 @@ mod tests {
             HitResult::Miss,
             11,
             position,
-            1.0,
             lane_height,
             50.0,
         );
@@ -242,8 +240,7 @@ mod tests {
                     HitResult::Great,
                     10,
                     [120.0, 200.0],
-                    scale,
-                    (100.0 * scale) as i64,
+                    (200.0 * scale) as i64,
                     age,
                 ));
                 assert!(!draw_judgement(
@@ -252,8 +249,7 @@ mod tests {
                     HitResult::Great,
                     10,
                     [120.0, 200.0],
-                    scale,
-                    (100.0 * scale) as i64,
+                    (200.0 * scale) as i64,
                     age,
                 ));
                 assert!(scene.finish().commands.is_empty());
