@@ -139,8 +139,24 @@ jobs:
           name: osu-beatmap-preview-web.zip
           path: crates/osu-beatmap-preview-web/osu-beatmap-preview-web.zip
 
+  build-legacy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extract Classic skin resources
+        run: dotnet run --file scripts/legacy-resources.cs -- osu-resource-legacy.dll
+      - name: Upload Legacy resources
+        uses: actions/upload-artifact@v4
+        with:
+          name: osu-resource-legacy
+          path: osu-resource-legacy.dll
+          if-no-files-found: error
+
   release:
-    needs: [build, build-web]
+    needs: [build, build-web, build-legacy]
     runs-on: ubuntu-24.04
 
     steps:
@@ -161,6 +177,9 @@ jobs:
             echo "::error::CHANGELOG.md does not contain a section for version $version"
             exit 1
           fi
+
+          echo >> release-notes.md
+          echo '可选附件 `osu-resource-legacy.dll` 仅提取 [osu!resources](https://github.com/ppy/osu-resources) 的 Skins/Legacy 原始资源。© 2019 ppy Pty Ltd，遵循 [CC BY-NC 4.0](https://github.com/ppy/osu-resources/blob/master/LICENCE.md)，仅供非商业使用。' >> release-notes.md
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4

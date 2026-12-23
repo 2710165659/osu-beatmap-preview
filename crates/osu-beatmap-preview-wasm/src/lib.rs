@@ -30,12 +30,11 @@ use std::sync::Arc;
 
 #[cfg(target_arch = "wasm32")]
 use osu_beatmap_preview_core::{
-    hitsound, parse_beatmap_bytes, render::cpu::modes::mania::resolve_key_count,
-    render::geometry::GameMode, skin::Skin, BeatmapInfo, ImageData, RealtimeMode, RealtimeOptions,
+    hitsound, parse_beatmap_bytes, skin::Skin, BeatmapInfo, ImageData, RealtimeOptions,
     RealtimeSession, ResourceBundle, StoryboardBundle,
 };
 #[cfg(target_arch = "wasm32")]
-use osu_beatmap_preview_skin::{load_skin, SkinSource, ZipSkinSource};
+use osu_beatmap_preview_skin::{SkinSource, SkinTarget, SkinUsage, ZipSkinSource};
 
 /// 墙钟读数（毫秒）：时钟推进与音频位置锚定共用。
 #[cfg(target_arch = "wasm32")]
@@ -499,6 +498,9 @@ impl WebGpuSession {
     /// 热切换或清除用户 .osk 皮肤; 失败时抛错并保留旧皮肤与会话状态.
     #[wasm_bindgen(js_name = setSkin)]
     pub fn set_skin(&mut self, bytes: Option<Vec<u8>>) -> Result<(), JsValue> {
+        if self.skin_bytes == bytes {
+            return Ok(());
+        }
         let skin = build_session_skin(
             &self.inner,
             bytes.as_deref(),
@@ -514,6 +516,10 @@ impl WebGpuSession {
     #[wasm_bindgen(js_name = setBeatmapSkinOverride)]
     pub fn set_beatmap_skin_override(&mut self, enabled: bool) -> Result<(), JsValue> {
         if self.beatmap_skin_override == enabled {
+            return Ok(());
+        }
+        if self.osz_bytes.is_none() {
+            self.beatmap_skin_override = enabled;
             return Ok(());
         }
         let skin = build_session_skin(
@@ -1068,19 +1074,8 @@ pub fn supported_mods(mode: &str, level: Option<String>) -> Result<js_sys::Array
 }
 
 #[cfg(target_arch = "wasm32")]
-fn session_skin_key(session: &RealtimeSession) -> (GameMode, u8) {
-    let mode = match session.mode() {
-        RealtimeMode::Standard => GameMode::Standard,
-        RealtimeMode::Taiko => GameMode::Taiko,
-        RealtimeMode::Catch => GameMode::Catch,
-        RealtimeMode::Mania => GameMode::Mania,
-    };
-    let keys = if mode == GameMode::Mania {
-        resolve_key_count(session.beatmap()).unwrap_or(4) as u8
-    } else {
-        0
-    };
-    (mode, keys)
+fn session_skin_key(session: &RealtimeSession) -> SkinTarget {
+    SkinTarget::realtime(session.mode(), session.beatmap())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1107,18 +1102,19 @@ fn build_session_skin(
         return Ok(None);
     }
 
-    let (mode, keys) = session_skin_key(session);
-    let loaded = load_skin(
+    let usage = if session.replay_timeline().is_some() {
+        SkinUsage::Replay
+    } else {
+        // 实时预览可直接开关光标和接盘，切换时不重新解包。
+        SkinUsage::Preview { show_player: true }
+    };
+    let loaded = session_skin_key(session).load(
         user_source.as_mut().map(|s| s as &mut dyn SkinSource),
         beatmap_source.as_mut().map(|s| s as &mut dyn SkinSource),
-        mode,
-        keys,
+        None,
+        usage,
     );
-    // 仅启用谱面覆盖且未命中贴图时返回 None, 保留无皮肤路径; 有用户皮肤时允许纯 skin.ini.
-    if user_source.is_none() && !loaded.has_textures {
-        return Ok(None);
-    }
-    Ok(Some(Arc::new(loaded.skin)))
+    Ok(loaded.into_skin().map(Arc::new))
 }
 
 #[cfg(target_arch = "wasm32")]

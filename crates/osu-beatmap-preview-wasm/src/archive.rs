@@ -214,19 +214,12 @@ fn read_archive(
         .map_err(|error| format!(".osz 打开失败：{error}"))?;
 
     // 顶层 `.osu` 清单：保持压缩包内顺序，同一压缩包的结果稳定可复现。
-    let mut candidates: Vec<(usize, String)> = Vec::new();
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|error| format!(".osz 条目读取失败：{error}"))?;
-        if entry.is_dir() {
-            continue;
-        }
-        let name = entry.name().to_string();
-        if is_beatmap_entry(&name) {
-            candidates.push((index, name));
-        }
-    }
+    let candidates: Vec<_> = archive
+        .file_names()
+        .enumerate()
+        .filter(|(_, name)| is_beatmap_entry(name))
+        .map(|(index, name)| (index, name.to_owned()))
+        .collect();
     if candidates.is_empty() {
         return Err(".osz 里找不到顶层 .osu 谱面文件".to_string());
     }
@@ -265,7 +258,10 @@ fn read_archive(
     let media = BeatmapMedia::from_beatmap(selected_beatmap);
 
     let mut content = ArchiveContent {
-        beatmap: external.map_or_else(|| parsed[selected].2.clone(), |(raw, _)| raw.to_vec()),
+        beatmap: external.map_or_else(
+            || std::mem::take(&mut parsed[selected].2),
+            |(raw, _)| raw.to_vec(),
+        ),
         difficulties,
         ..ArchiveContent::default()
     };
@@ -393,9 +389,7 @@ fn select_difficulty(
         DifficultySelector::ById(wanted) => parsed
             .iter()
             .position(|(_, _, _, beatmap)| beatmap_id(beatmap) == Some(*wanted))
-            .or_else(|| {
-                (parsed.len() == 1 && beatmap_id(&parsed[0].3).is_none()).then_some(0)
-            })
+            .or_else(|| (parsed.len() == 1 && beatmap_id(&parsed[0].3).is_none()).then_some(0))
             .ok_or_else(|| {
                 let seen = parsed
                     .iter()

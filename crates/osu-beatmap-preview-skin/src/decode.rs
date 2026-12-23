@@ -5,7 +5,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
-use osu_beatmap_preview_core::skin::{SkinAnimation, SkinSprite};
+use osu_beatmap_preview_core::skin::{SkinAnimation, SkinOrigin, SkinSprite};
 use osu_beatmap_preview_core::Img;
 
 use crate::source::{normalize_path, SkinSource};
@@ -15,6 +15,7 @@ const MAX_FRAMES: usize = 1024;
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 
 struct Layer<'a> {
+    origin: SkinOrigin,
     source: &'a mut dyn SkinSource,
     cache: HashMap<(String, u32), Option<SkinSprite>>,
 }
@@ -22,32 +23,50 @@ struct Layer<'a> {
 pub(crate) struct Loader<'a> {
     layers: Vec<Layer<'a>>,
     remaining: u64,
+    pub(crate) has_textures: bool,
     fps: Option<f64>,
     pub(crate) diagnostics: Vec<String>,
 }
 
 impl<'a> Loader<'a> {
     pub(crate) fn new(
-        sources: impl Iterator<Item = &'a mut dyn SkinSource>,
+        sources: impl IntoIterator<Item = (SkinOrigin, &'a mut dyn SkinSource)>,
         fps: Option<f64>,
     ) -> Self {
         Self {
             layers: sources
-                .map(|source| Layer {
+                .into_iter()
+                .map(|(origin, source)| Layer {
+                    origin,
                     source,
                     cache: HashMap::new(),
                 })
                 .collect(),
             remaining: MAX_DECODED_BYTES,
+            has_textures: false,
             fps,
             diagnostics: Vec::new(),
         }
     }
 
-    pub(crate) fn has_textures(&self) -> bool {
+    pub(crate) fn add_classic(&mut self, source: &'a mut dyn SkinSource) {
+        self.layers.push(Layer {
+            origin: SkinOrigin::Classic,
+            source,
+            cache: HashMap::new(),
+        });
+    }
+
+    pub(crate) fn sprite_from(&mut self, origin: SkinOrigin, name: &str) -> Option<SkinSprite> {
         self.layers
-            .iter()
-            .any(|layer| layer.cache.values().any(Option::is_some))
+            .iter_mut()
+            .find(|layer| layer.origin == origin)?
+            .sprite(
+                name,
+                MAX_TEXTURE_SIZE,
+                &mut self.remaining,
+                &mut self.diagnostics,
+            )
     }
 
     pub(crate) fn sprite(&mut self, name: &str) -> Option<SkinSprite> {
@@ -67,6 +86,7 @@ impl<'a> Loader<'a> {
                     &mut self.remaining,
                     &mut self.diagnostics,
                 ) {
+                    self.has_textures = true;
                     return Some(sprite);
                 }
             }
@@ -115,12 +135,14 @@ impl<'a> Loader<'a> {
                         })
                         .collect();
                     if !frames.is_empty() {
+                        self.has_textures = true;
                         return Some(SkinAnimation::new(frames, self.fps));
                     }
                 }
                 if let Some(sprite) =
                     layer.sprite(name, max_height, &mut self.remaining, &mut self.diagnostics)
                 {
+                    self.has_textures = true;
                     return Some(SkinAnimation::single(sprite));
                 }
             }
@@ -141,7 +163,13 @@ impl Layer<'_> {
             return None;
         }
         let name = normalize_path(name)?;
-        for suffix in ["@2x", ""] {
+        // LegacyBeatmapSkin 不自动选择高清变体。
+        let suffixes: &[&str] = if self.origin == SkinOrigin::Beatmap {
+            &[""]
+        } else {
+            &["@2x", ""]
+        };
+        for &suffix in suffixes {
             for extension in ["png", "jpg", "jpeg"] {
                 let path = format!("{name}{suffix}.{extension}");
                 let sprite =
@@ -155,7 +183,10 @@ impl Layer<'_> {
                             };
                             match result {
                                 Ok(image) => {
-                                    Some(SkinSprite::new(Arc::new(image), !suffix.is_empty()))
+                                    let mut sprite =
+                                        SkinSprite::new(Arc::new(image), !suffix.is_empty());
+                                    sprite.origin = self.origin;
+                                    Some(sprite)
                                 }
                                 Err(error) => {
                                     diagnostics.push(format!("{path}: {error}"));
@@ -210,7 +241,10 @@ mod tests {
             .unwrap();
         let mut source = MemorySkinSource::new();
         source.insert("long.png", png.get_ref().clone()).unwrap();
-        let mut loader = Loader::new(std::iter::once(&mut source as &mut dyn SkinSource), None);
+        let mut loader = Loader::new(
+            [(SkinOrigin::User, &mut source as &mut dyn SkinSource)],
+            None,
+        );
         assert!(loader.sprite("long").is_none());
         let body = loader.mania_body(Some("long"), "mania-note1L").unwrap();
         assert_eq!(body.frames()[0].image.h, 32800);

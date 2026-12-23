@@ -1605,6 +1605,25 @@ render:
     }
 
     #[test]
+    fn legacy_resources_and_beatmap_override_are_independent() {
+        let defaults = load_snapshot(None).unwrap().legacy_skin;
+        assert!(!defaults.ENABLE_BEATMAP_SKIN);
+        assert!(defaults.OSU_RESOURCES_DLL_PATH.is_empty());
+        let dll = r#"{"legacy_skin":{"OSU_RESOURCES_DLL_PATH":"classic.dll"}}"#;
+        let map = r#"{"legacy_skin":{"ENABLE_BEATMAP_SKIN":true}}"#;
+        assert!(
+            !load_snapshot(Some(dll))
+                .unwrap()
+                .legacy_skin
+                .ENABLE_BEATMAP_SKIN
+        );
+        let enabled = load_snapshot(Some(map)).unwrap().legacy_skin;
+        assert!(enabled.ENABLE_BEATMAP_SKIN);
+        assert!(enabled.OSU_RESOURCES_DLL_PATH.is_empty());
+        assert_ne!(variant(map).unwrap().hash, variant(dll).unwrap().hash);
+    }
+
+    #[test]
     fn download_auth_is_loaded_but_excluded_from_exported_config_and_hash() {
         let auth = r#"{"download":{"auth":{"OSU_CLIENT_ID":"private-id","OSU_CLIENT_SECRET":"private-secret"}}}"#;
         let configured = super::load_layers(Some(auth), false, None).unwrap();

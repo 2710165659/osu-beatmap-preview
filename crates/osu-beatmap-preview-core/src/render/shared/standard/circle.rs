@@ -61,7 +61,7 @@ impl RenderSettings {
 fn circle_base(skin: Option<&Skin>, slider: bool) -> Option<&SkinSprite> {
     let std = &skin?.standard;
     if slider {
-        std.slider_start_circle.as_ref().or(std.hit_circle.as_ref())
+        std.slider_start_circle.as_ref()
     } else {
         std.hit_circle.as_ref()
     }
@@ -201,9 +201,7 @@ pub(crate) fn draw<C: OverlayCanvas>(
     let overlay = skin.and_then(|skin| {
         let std = &skin.standard;
         if slider {
-            std.slider_start_circle_overlay
-                .as_ref()
-                .or(std.hit_circle_overlay.as_ref())
+            std.slider_start_circle_overlay.as_ref()
         } else {
             std.hit_circle_overlay.as_ref()
         }
