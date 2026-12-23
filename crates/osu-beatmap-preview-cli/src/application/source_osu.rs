@@ -38,7 +38,9 @@ pub(crate) fn validate_local_path(path: &str, extension: &str) -> Result<()> {
 }
 
 /// 本地谱面文本与媒体来源；两者可以分别来自外部 `.osu` 和 `.osz`。
+#[derive(Debug)]
 pub(crate) struct LocalBeatmap {
+    pub archive: Option<zip::ZipArchive<std::fs::File>>,
     pub path: PathBuf,
     pub bytes: Vec<u8>,
     pub osz_path: Option<PathBuf>,
@@ -54,6 +56,7 @@ pub(crate) fn load_local_source(
     if let Some(osu_file) = osu_file {
         let path = PathBuf::from(osu_file);
         let bytes = read_file_bytes(&path)?;
+        let mut archive = None;
         // 旧版官方谱面可能不含 BeatmapID；仅在有可用 ID 时校验 bid。
         if !bid.is_empty() || osz_path.is_some() {
             let beatmap =
@@ -77,10 +80,11 @@ pub(crate) fn load_local_source(
                     ))
                 })?;
                 // 只校验包内存在相同 ID，实际渲染字节始终来自外部 .osu。
-                load_local_osz(archive_path, &id.to_string())?;
+                archive = Some(load_local_osz(archive_path, &id.to_string())?.1);
             }
         }
         return Ok(LocalBeatmap {
+            archive,
             path,
             bytes,
             osz_path,
@@ -89,8 +93,9 @@ pub(crate) fn load_local_source(
     let path = osz_path
         .as_ref()
         .ok_or_else(|| PreviewError::new("--osu-file or --osz-file is required for local input"))?;
-    let bytes = load_local_osz(path, bid)?;
+    let (bytes, archive) = load_local_osz(path, bid)?;
     Ok(LocalBeatmap {
+        archive: Some(archive),
         path: path.clone(),
         bytes,
         osz_path,
@@ -100,7 +105,7 @@ pub(crate) fn load_local_source(
 /// 从本地 `.osz` 中读取指定 ID 的谱面；省略 ID 时必须只有一个顶层 `.osu`。
 ///
 /// 数量按条目统计，损坏谱面也计入，避免把多难度包误当作单难度包。
-pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
+fn load_local_osz(path: &Path, bid: &str) -> Result<(Vec<u8>, zip::ZipArchive<std::fs::File>)> {
     let file = std::fs::File::open(path).map_err(|error| {
         PreviewError::new(format!(
             "failed to open input file {}: {error}",
@@ -112,15 +117,12 @@ pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
     })?;
 
     // 顶层 `.osu` 条目清单；保持压缩包内顺序，同一压缩包的结果稳定可复现。
-    let mut candidates = Vec::new();
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|error| PreviewError::new(format!("failed to inspect .osz entry: {error}")))?;
-        if is_beatmap_entry(entry.name()) {
-            candidates.push((index, entry.name().to_string()));
-        }
-    }
+    let candidates: Vec<_> = archive
+        .file_names()
+        .enumerate()
+        .filter(|(_, name)| is_beatmap_entry(name))
+        .map(|(index, name)| (index, name.to_owned()))
+        .collect();
     if candidates.is_empty() {
         return Err(PreviewError::new(format!(
             "no .osu beatmap file found in {}",
@@ -147,7 +149,7 @@ pub(crate) fn load_local_osz(path: &Path, bid: &str) -> Result<Vec<u8>> {
         seen.push(format_candidate(&name, &beatmap, id));
         // 唯一谱面仍须解析成功；没有有效 BeatmapID 时允许按文件名回退命名。
         if !multiple_without_bid && (bid.is_empty() || (wanted.is_some() && id == wanted)) {
-            return Ok(bytes);
+            return Ok((bytes, archive));
         }
     }
 
@@ -380,7 +382,7 @@ mod tests {
         ]);
         let path = write_temp("fixture.osz", &bytes);
         let matched = load_local_osz(&path, "200").unwrap();
-        assert_eq!(parse(&matched).metadata.get("Version"), Some("Hard"));
+        assert_eq!(parse(&matched.0).metadata.get("Version"), Some("Hard"));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

@@ -25,7 +25,7 @@ impl Default for SkinVersion {
 }
 
 /// 归一化后的 `skin.ini` 完整配置.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinConfig {
     pub version: SkinVersion,
     pub general: SkinGeneralConfig,
@@ -37,7 +37,7 @@ pub struct SkinConfig {
 }
 
 /// `[General]` 中与谱面渲染和 HUD 相关的配置.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkinGeneralConfig {
     pub name: Option<String>,
     pub author: Option<String>,
@@ -80,7 +80,7 @@ impl Default for SkinGeneralConfig {
 }
 
 /// `[Colours]` 中与游玩物件相关的配色.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinColoursConfig {
     /// `Combo1`..`Combo8` 按序号升序排列; 为空时回退到默认连击配色.
     pub combo_colours: Vec<Rgba>,
@@ -93,7 +93,7 @@ pub struct SkinColoursConfig {
 }
 
 /// `[Fonts]` 中的数字前缀与字距配置.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkinFontsConfig {
     pub hit_circle_prefix: String,
     pub hit_circle_overlap: i32,
@@ -117,7 +117,7 @@ impl Default for SkinFontsConfig {
 }
 
 /// `[CatchTheBeat]` 中的 Hyperdash 配色覆盖.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkinCatchConfig {
     pub hyper_dash: Option<Rgba>,
     pub hyper_dash_fruit: Option<Rgba>,
@@ -144,7 +144,7 @@ pub enum ManiaNoteBodyStyle {
 /// 单个键数对应的 `[Mania]` 配置.
 ///
 /// 布局与开关保留 `Option` 以区分缺省与显式配置; 所有按列索引的 `HashMap` 均统一为 0-based 列号.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ManiaKeySkinConfig {
     pub keys: u8,
     pub column_start: Option<f32>,

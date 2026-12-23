@@ -102,16 +102,20 @@ pub fn draw_slider_body(
     if points.len() < 2 {
         return;
     }
+    let skin = context
+        .custom_skin
+        .as_deref()
+        .filter(|s| s.uses_legacy_slider());
     let layer = render_slider_body_layer(
         points,
-        context.slider_body_widths(context.custom_skin.is_some()),
+        context.slider_body_widths(skin.is_some()),
         color,
         alpha_to_byte(alpha),
         traceable,
         frame.w as i64,
         frame.h as i64,
         context.style,
-        context.custom_skin.as_deref(),
+        skin,
     );
     frame.alpha_composite(&layer.image, layer.offset.0, layer.offset.1);
 }
@@ -140,16 +144,20 @@ pub fn draw_cached_slider_body(
     // 同一个 `RenderContext` 内都不变，因此放进跨线程共享槽：多个 rayon 线程同时
     // 需要同一条滑条时只有一个真正构建，其余复用同一份结果。
     let shared = context.body_layers.get_or_init(index, || {
+        let skin = context
+            .custom_skin
+            .as_deref()
+            .filter(|s| s.uses_legacy_slider());
         render_slider_body_layer(
             &slider_data.frame_path.points,
-            context.slider_body_widths(context.custom_skin.is_some()),
+            context.slider_body_widths(skin.is_some()),
             color,
             255,
             traceable,
             context.frame_layout.frame_width,
             context.frame_layout.frame_height,
             context.style,
-            context.custom_skin.as_deref(),
+            skin,
         )
     });
 

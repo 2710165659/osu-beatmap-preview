@@ -1,5 +1,6 @@
 //! OSR 资源来源：原始字节 MD5 优先，显式不匹配立即停止，不替换成网络谱面。
 use super::request::{RequestKind, ValidatedRequest};
+use super::source_osu::LocalBeatmap;
 use crate::download::osr::Lookup;
 use osu_beatmap_preview_core::replay::{compatibility, parse_osr, ReplayDocument};
 use osu_beatmap_preview_core::support::timeout::RequestDeadline;
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub(super) struct Source {
+    pub archive: Option<zip::ZipArchive<std::fs::File>>,
     pub document: Arc<ReplayDocument>,
     pub identity: String,
     pub beatmap: Beatmap,
@@ -51,14 +53,20 @@ pub(super) fn load(
         deadline,
         known: online.as_ref().map(|r| &r.beatmap),
     };
-    let (osu_path, osz_path, bytes) = resolve_resources(request, checksum, &downloads)?;
+    let LocalBeatmap {
+        path: osu_path,
+        osz_path,
+        bytes,
+        mut archive,
+    } = resolve_resources(request, checksum, &downloads)?;
     let beatmap = parse_beatmap_bytes(&bytes)?;
     compatibility::validate_replay_beatmap(&beatmap, &document)?;
-    if let (Some("mp4"), Some(path)) = (request.output.format.as_deref(), &osz_path) {
-        validate_archive_audio(path, &beatmap)?;
+    if let (Some("mp4"), Some(archive)) = (request.output.format.as_deref(), &mut archive) {
+        validate_archive_audio(archive, &beatmap)?;
     }
     deadline.check()?;
     Ok(Source {
+        archive,
         document,
         identity,
         beatmap,
@@ -73,7 +81,7 @@ fn resolve_resources(
     request: &ValidatedRequest,
     checksum: &str,
     downloads: &impl Downloads,
-) -> Result<(PathBuf, Option<PathBuf>, Vec<u8>)> {
+) -> Result<LocalBeatmap> {
     // OSR 解码保留原始字符串；只有查找资源时才要求可用的谱面 MD5。
     if checksum.len() != 32 || !checksum.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(PreviewError::new(
@@ -102,14 +110,15 @@ fn resolve_resources(
                 (path, bytes)
             }
         };
-        return Ok((path, None, bytes));
+        return Ok(LocalBeatmap {
+            path,
+            bytes,
+            osz_path: None,
+            archive: None,
+        });
     }
-    let (osz_path, archive_bytes) = match request.source.osz_file.as_ref() {
-        Some(path) => {
-            let path = PathBuf::from(path);
-            let bytes = find_md5(&path, checksum)?;
-            (path, bytes)
-        }
+    let osz_path = match request.source.osz_file.as_ref() {
+        Some(path) => PathBuf::from(path),
         None => {
             let lookup = checked_lookup(downloads, checksum)?;
             // 未提供 osu 时先取得官方原文，再验证包内同一个 MD5，不以 BeatmapID 代替。
@@ -117,13 +126,17 @@ fn resolve_resources(
                 let path = downloads.beatmap(&lookup)?;
                 check_md5(&read_limited(&path, 32 * 1024 * 1024)?, checksum)?;
             }
-            let path = downloads.archive(&lookup)?;
-            let bytes = find_md5(&path, checksum)?;
-            (path, bytes)
+            downloads.archive(&lookup)?
         }
     };
+    let (archive_bytes, archive) = find_md5(&osz_path, checksum)?;
     let (osu_path, bytes) = external.unwrap_or_else(|| (osz_path.clone(), archive_bytes));
-    Ok((osu_path, Some(osz_path), bytes))
+    Ok(LocalBeatmap {
+        path: osu_path,
+        osz_path: Some(osz_path),
+        bytes,
+        archive: Some(archive),
+    })
 }
 
 fn checked_lookup(downloads: &impl Downloads, checksum: &str) -> Result<Lookup> {
@@ -140,12 +153,13 @@ fn checked_lookup(downloads: &impl Downloads, checksum: &str) -> Result<Lookup> 
 }
 
 /// MP4 请求在查询输出缓存前检查包内歌曲，实际解码由媒体层完成。
-fn validate_archive_audio(path: &Path, beatmap: &Beatmap) -> Result<()> {
+fn validate_archive_audio(
+    archive: &mut zip::ZipArchive<std::fs::File>,
+    beatmap: &Beatmap,
+) -> Result<()> {
     let audio = osu_beatmap_preview_core::processing::media::BeatmapMedia::from_beatmap(beatmap)
         .audio
         .ok_or_else(|| PreviewError::parse("missing AudioFilename required for OSR preview"))?;
-    let file = std::fs::File::open(path).map_err(|e| PreviewError::new(e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| PreviewError::parse(e.to_string()))?;
     for i in 0..archive.len() {
         let entry = archive
             .by_index(i)
@@ -200,19 +214,25 @@ fn check_md5(bytes: &[u8], expected: &str) -> Result<()> {
         )))
     }
 }
-fn find_md5(path: &Path, checksum: &str) -> Result<Vec<u8>> {
+fn find_md5(path: &Path, checksum: &str) -> Result<(Vec<u8>, zip::ZipArchive<std::fs::File>)> {
     let file = std::fs::File::open(path)
         .map_err(|e| PreviewError::new(format!("cannot open OSZ: {e}")))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| PreviewError::parse(format!("invalid OSZ: {e}")))?;
     for i in 0..archive.len() {
+        let Some(name) = archive
+            .name_for_index(i)
+            .and_then(osu_beatmap_preview_core::normalize_entry_path)
+        else {
+            continue;
+        };
+        if name.contains('/') || !name.to_ascii_lowercase().ends_with(".osu") {
+            continue;
+        }
         let mut entry = archive
             .by_index(i)
             .map_err(|e| PreviewError::parse(e.to_string()))?;
-        let Some(name) = osu_beatmap_preview_core::normalize_entry_path(entry.name()) else {
-            continue;
-        };
-        if name.contains('/') || !name.to_ascii_lowercase().ends_with(".osu") || entry.is_dir() {
+        if entry.is_dir() {
             continue;
         }
         if entry.size() > 32 * 1024 * 1024 {
@@ -228,7 +248,8 @@ fn find_md5(path: &Path, checksum: &str) -> Result<Vec<u8>> {
             return Err(PreviewError::parse("OSZ beatmap exceeds size limit"));
         }
         if check_md5(&bytes, checksum).is_ok() {
-            return Ok(bytes);
+            drop(entry);
+            return Ok((bytes, archive));
         }
     }
     Err(PreviewError::new(format!(

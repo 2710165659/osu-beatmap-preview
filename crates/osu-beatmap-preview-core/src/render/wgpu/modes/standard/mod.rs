@@ -384,13 +384,12 @@ fn draw_slider_state(
     };
     if path.len() >= 2 && body_alpha > 0.0 {
         let alpha = alpha_to_byte(body_alpha);
-        let (border, body) = slider_colors(
-            scene.skin().map(Arc::as_ref),
-            color,
-            alpha,
-            context.settings.traceable,
-        );
-        let (outer, inner) = context.slider_body_widths(scene.skin().is_some());
+        let slider_skin = scene
+            .skin()
+            .map(Arc::as_ref)
+            .filter(|s| s.uses_legacy_slider());
+        let (border, body) = slider_colors(slider_skin, color, alpha, context.settings.traceable);
+        let (outer, inner) = context.slider_body_widths(slider_skin.is_some());
         scene.slider_mesh(path, outer as f32, inner as f32, border, body);
     }
     if body_alpha > 0.0 && snake_end >= 0.999 && !context.settings.traceable {

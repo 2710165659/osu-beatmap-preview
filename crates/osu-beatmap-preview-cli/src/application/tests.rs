@@ -19,7 +19,12 @@ fn local_resources_take_priority_and_mismatch_does_not_download() {
     let fixture = Fixture::new();
     let download = fixture.downloads(None);
     let request = fixture.request(true, true);
-    let (osu, osz, bytes) = resolve_resources(&request, &fixture.checksum, &download).unwrap();
+    let LocalBeatmap {
+        path: osu,
+        osz_path: osz,
+        bytes,
+        ..
+    } = resolve_resources(&request, &fixture.checksum, &download).unwrap();
     assert_eq!(osu, fixture.osu);
     assert_eq!(osz, Some(fixture.osz.clone()));
     assert_eq!(bytes, fixture.bytes);
@@ -30,7 +35,7 @@ fn local_resources_take_priority_and_mismatch_does_not_download() {
     assert_eq!(
         resolve_resources(&request, &fixture.checksum, &download)
             .unwrap()
-            .2,
+            .bytes,
         fixture.bytes
     );
 }
@@ -45,7 +50,7 @@ fn missing_resources_query_checksum_and_download_only_what_is_needed() {
         let download = fixture.downloads(None);
         let request = fixture.request(local_osu, false);
         let resolved = resolve_resources(&request, &fixture.checksum, &download).unwrap();
-        assert_eq!(resolved.2, fixture.bytes);
+        assert_eq!(resolved.bytes, fixture.bytes);
         assert_eq!(*download.calls.borrow(), expected);
     }
 }
@@ -75,7 +80,11 @@ fn every_download_failure_and_wrong_checksum_returns_error() {
 fn osz_must_contain_matching_top_level_map_and_nonempty_song() {
     let fixture = Fixture::new();
     let beatmap = parse_beatmap_bytes(&fixture.bytes).unwrap();
-    assert!(validate_archive_audio(&fixture.osz, &beatmap).is_ok());
+    let check_audio = || {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&fixture.osz).unwrap()).unwrap();
+        validate_archive_audio(&mut archive, &beatmap)
+    };
+    assert!(check_audio().is_ok());
     fixture.archive(&[
         ("wrong.osu", b"wrong"),
         ("nested/map.osu", &fixture.bytes),
@@ -83,9 +92,9 @@ fn osz_must_contain_matching_top_level_map_and_nonempty_song() {
     ]);
     assert!(find_md5(&fixture.osz, &fixture.checksum).is_err());
     fixture.archive(&[("map.osu", &fixture.bytes)]);
-    assert!(validate_archive_audio(&fixture.osz, &beatmap).is_err());
+    assert!(check_audio().is_err());
     fixture.archive(&[("map.osu", &fixture.bytes), ("song.wav", b"")]);
-    assert!(validate_archive_audio(&fixture.osz, &beatmap).is_err());
+    assert!(check_audio().is_err());
 }
 
 #[test]
@@ -98,8 +107,12 @@ fn default_png_and_gif_use_only_local_osu_or_download_osu_without_opening_archiv
             // 非 ZIP 文件可证明 PNG/GIF 没有尝试解包或读取音频、背景。
             std::fs::write(&fixture.osz, b"not a zip archive").unwrap();
             let downloads = fixture.downloads(Some("archive"));
-            let (osu, archive, bytes) =
-                resolve_resources(&request, &fixture.checksum, &downloads).unwrap();
+            let LocalBeatmap {
+                path: osu,
+                archive,
+                bytes,
+                ..
+            } = resolve_resources(&request, &fixture.checksum, &downloads).unwrap();
             assert_eq!(osu, fixture.osu);
             assert!(archive.is_none());
             assert_eq!(bytes, fixture.bytes);

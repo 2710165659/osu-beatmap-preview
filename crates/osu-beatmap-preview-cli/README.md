@@ -47,6 +47,8 @@ osu-beatmap-preview-cli --type=osr --osr-file=play.osr --osu-file=map.osu
 | `--bid=<ID>` | 在线谱面 ID、本地难度选择，或回放玩家查询的谱面 ID |
 | `--osu-file=<路径>` | 本地 `.osu`，可独立使用或搭配媒体包 |
 | `--osz-file=<路径>` | 本地 `.osz` 谱面包 |
+| `--skin=<路径>` | 使用本地 Legacy 皮肤目录或 `.osk` 文件 |
+| `--beatmap-skin` | 本次预览优先使用 `.osz` 中的皮肤贴图，详见[皮肤配置](#皮肤配置) |
 | `--osr-file=<路径>` | 本地回放，需要 `--type=osr` |
 | `--score-id=<ID>` | 下载统一成绩 ID 的回放，需要 `--type=osr` |
 | `--user=<用户名>` | 查询玩家回放，需要 `--type=osr`；纯数字也按用户名查询 |
@@ -128,7 +130,7 @@ osu-beatmap-preview-cli --type=osr --user="玩家名" --mode=osu --include-fails
 | GIF | 默认 2×2 网格同时播放不同片段，每格显示回放与 HUD，无音频 |
 | MP4 | 单画面回放，包含音乐、背景与音效；缺少完整 OSZ 时自动查谱下载 |
 
-PNG/GIF 只使用匹配的 `.osu` 与 `.osr`，不读取或下载 OSZ，也不加载音频、背景、视频或故事板。输出使用各模式、各格式的 `render.<模式>.<格式>` 配置。
+PNG/GIF 默认只需匹配的 `.osu` 与 `.osr`。开启谱面皮肤后还会读取或下载匹配的 `.osz`，无需音频、背景、视频或故事板。输出使用各模式、各格式的 `render.<模式>.<格式>` 配置。
 
 静态时间轴用颜色区分判定，并标注 ACC 与评级。Mania 的按下与持续时间以短横线和竖直拖尾表示；左侧 `+` 表示早、`-` 表示晚，漏打或长按中断等无击打误差的判定用 `o` 表示。
 
@@ -242,7 +244,7 @@ Mod 的效果与冲突规则遵循游戏。
 
 ## 配置
 
-默认值来自 [共享配置](../../assets/shared_config.yml)（`render`、`skin`）与 [CLI 配置](assets/cli_config.yml)（`paths`、`download`、`timeout`、`advance`）。通常只需填写要覆盖的字段：
+默认值来自 [共享配置](../../assets/shared_config.yml)（`render`、`skin`）与 [CLI 配置](assets/cli_config.yml)（`paths`、`legacy_skin`、`download`、`timeout`、`advance`）。通常只需填写要覆盖的字段：
 
 ```text
 内嵌默认值 < 可执行文件同目录的 config.yml < --config
@@ -278,6 +280,30 @@ timeout:
 各模式、各格式分别配置缩放、输出参数及可用的拼图密度。`--scale` 覆盖当前模式和输出格式的 `SCALE`。超时单位为秒，必须为正整数，覆盖整次请求的下载、解析、缓存检查、渲染、编码与落盘。
 
 普通在线谱面按当前模式的 `ENABLE_BACKGROUND_VIDEO` 选择完整带视频包或 novideo 包，两者分别缓存为 `<set_id>-video.osz` / `<set_id>-novideo.osz`；回放 MP4 使用同一背景视频开关选择包。下载大小上限 `download.osz.MAX_OSZ_BYTES` 默认为 256 MiB。
+
+### 皮肤配置
+
+`--skin` 可指定包含 `skin.ini` 或贴图的目录，也可直接读取 `.osk`。例如使用本地皮肤预览谱面，并优先采用谱面包中的同名贴图。
+
+```bash
+osu-beatmap-preview-cli --osz-file=map.osz --skin="My Skin.osk" --beatmap-skin --fmt=png
+```
+
+谱面预览与回放预览共用以下默认设置。
+
+```yaml
+legacy_skin:
+  ENABLE_BEATMAP_SKIN: false
+  OSU_RESOURCES_DLL_PATH: ""
+```
+
+将 `ENABLE_BEATMAP_SKIN` 设为 `true` 可长期启用谱面覆盖。`--beatmap-skin` 可在配置关闭时为本次请求开启。仅提供本地 `.osu` 时没有谱面包贴图。
+
+`OSU_RESOURCES_DLL_PATH` 可填写 lazer 的 `osu.Game.Resources.dll` 或 [Releases](https://github.com/2710165659/osu-beatmap-preview/releases) 中单独提供的 `osu-resource-legacy.dll` 路径，例如 `D:/osu/osu-resource-legacy.dll`。两者使用相同的 Classic 素材，精简版只保留 `Skins/Legacy`，适用[第三方许可](../../docs/THIRD_PARTY_NOTICES.md)。留空时缺图由程序默认绘制。
+
+查找顺序为已启用的谱面贴图、用户皮肤、Classic、程序默认绘制。选择了用户皮肤（包括空包或仅含 `skin.ini` 的包）时可用 Classic 补图，用户配置仍生效。未选择用户皮肤时，仅当谱面提供当前模式的关键素材才启用 Classic，例如 Standard 的 `hitcircle`。单独填写 DLL 路径会保留默认样式。
+
+Standard 可在 `render.standard.<格式>.style` 中分别设置 `CURSOR_SCALE`（光标与拖尾倍率）、`HIT_ANIMATIONS`（命中动画）和 `HIT_LIGHTING`（命中光效）。
 
 ### 路径与缓存
 

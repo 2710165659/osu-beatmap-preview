@@ -8,3 +8,7 @@ publish = false
 osu-beatmap-preview-core = { path = "../osu-beatmap-preview-core" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+clrmeta = "0.1"
+object = { version = "0.37", default-features = false, features = ["read_core", "pe", "std", "unaligned"] }

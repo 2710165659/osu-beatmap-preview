@@ -13,10 +13,19 @@ use crate::render::Img;
 pub(crate) const STRIP_HEIGHT: u32 = 2048;
 type SpriteStrips = Arc<[OnceLock<Arc<Img>>]>;
 
+/// 素材的实际提供者，同一动画的所有帧来自同一层。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkinOrigin {
+    Beatmap,
+    User,
+    Classic,
+}
+
 /// 单张皮肤贴图, 保留原始像素; `@2x` 只影响逻辑尺寸.
 #[derive(Debug, Clone)]
 pub struct SkinSprite {
     pub image: Arc<Img>,
+    pub origin: SkinOrigin,
     pub is_2x: bool,
     pub(crate) transparent: bool,
     pub(crate) strips: Option<SpriteStrips>,
@@ -38,6 +47,7 @@ impl SkinSprite {
                 .collect()
         });
         Self {
+            origin: SkinOrigin::User,
             strips,
             image,
             is_2x,

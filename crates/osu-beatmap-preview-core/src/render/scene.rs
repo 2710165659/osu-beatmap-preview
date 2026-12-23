@@ -410,7 +410,10 @@ impl FrameSceneBuilder {
             inner_thickness,
             border,
             body,
-            legacy: self.skin.is_some(),
+            legacy: self
+                .skin
+                .as_ref()
+                .is_some_and(|skin| skin.uses_legacy_slider()),
         });
     }
 

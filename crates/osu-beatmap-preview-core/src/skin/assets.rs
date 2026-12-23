@@ -13,6 +13,15 @@ pub struct Skin {
     pub mania: ManiaSkinAssets,
 }
 
+impl Skin {
+    /// 仅提供 HUD、光标等独立素材时，保留默认滑条样式。
+    pub(crate) fn uses_legacy_slider(&self) -> bool {
+        self.standard.hit_circle.is_some()
+            || self.config.colours.slider_border.is_some()
+            || self.config.colours.slider_track_override.is_some()
+    }
+}
+
 /// 分数或连击使用的数字与符号贴图.
 #[derive(Debug, Clone, Default)]
 pub struct DigitSprites {

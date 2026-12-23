@@ -200,16 +200,14 @@ fn generate_preview_inner(
 
     // ── 图像缓存检查 ──
     // 双文件或本地皮肤归档输入时, 任一来源更新后都必须重新渲染.
-    let skin_source = super::skin::skin_cache_source_path(&skin_options);
+    let skin_sources = super::skin::cache_sources(&skin_options);
     let mut cache_sources = vec![beatmap_path.as_path()];
     if let Some(path) = osz_path.as_deref() {
         if path != beatmap_path {
             cache_sources.push(path);
         }
     }
-    if let Some(path) = skin_source.as_deref() {
-        cache_sources.push(path);
-    }
+    cache_sources.extend(skin_sources.iter().map(PathBuf::as_path));
     let no_output_cache = plan.no_cache || super::skin::disables_output_cache(&skin_options);
     let cached = if cache_sources.len() > 1 {
         cache::output_cache_hit_for_sources(&output_path, &cache_sources, fmt, no_output_cache)
@@ -267,13 +265,7 @@ fn generate_preview_inner(
             cache_dir: cache_root.join("osz-download-cache"),
             no_cache: plan.no_cache,
             deadline: deadline.clone(),
-            mode: match target_mode {
-                0 => crate::export::geometry::GameMode::Standard,
-                1 => crate::export::geometry::GameMode::Taiko,
-                2 => crate::export::geometry::GameMode::Catch,
-                3 => crate::export::geometry::GameMode::Mania,
-                _ => unreachable!("target mode was validated above"),
-            },
+            mode: super::skin::mode_from_id(target_mode),
         })?)
     } else {
         None
@@ -292,8 +284,10 @@ fn generate_preview_inner(
     let skin = super::skin::load_skin_for_request(
         &skin_options,
         osz_path.as_deref(),
-        super::skin::mode_from_id(target_mode),
-        super::skin::mania_keys(&beatmap, target_mode),
+        acquired.archive,
+        &beatmap,
+        &plan,
+        super::skin::usage(&plan, false),
     )?;
     // 原子写入保证失败的渲染不会触碰最终路径，因此已有的有效缓存仍会保留；
     // 临时文件（若存在）由写入器负责清理。
@@ -941,33 +935,18 @@ fn initial_deadline(
 
 // ── 谱面来源 ──
 
-/// 已获取的 `.osu` 文本及其来源信息。
-struct AcquiredOsu {
-    /// 谱面文件路径：缓存依赖之一；仅有本地 `.osz` 时即压缩包本身。
-    path: PathBuf,
-    /// `.osu` 文本字节。
-    bytes: Vec<u8>,
-    /// 本地 `.osz`：MP4 的音频、背景与打击音直接从这里取，不再联网。
-    osz_path: Option<PathBuf>,
-}
-
 /// 取得待渲染的 `.osu` 字节：本地来源先校验 ID，否则按 bid 下载。
 fn acquire_osu(
     request: &ValidatedRequest,
     cache_root: &Path,
     deadline: &RequestDeadline,
-) -> Result<AcquiredOsu> {
+) -> Result<source_osu::LocalBeatmap> {
     if request.source.osu_file.is_some() || request.source.osz_file.is_some() {
-        let source = source_osu::load_local_source(
+        return source_osu::load_local_source(
             request.source.osu_file.as_deref(),
             request.source.osz_file.as_deref(),
             &request.source.bid,
-        )?;
-        return Ok(AcquiredOsu {
-            path: source.path,
-            bytes: source.bytes,
-            osz_path: source.osz_path,
-        });
+        );
     }
     let path = crate::download::download_beatmap_file(
         &request.source.bid,
@@ -976,7 +955,8 @@ fn acquire_osu(
         deadline,
     )?;
     let bytes = crate::read_bytes(&path)?;
-    Ok(AcquiredOsu {
+    Ok(source_osu::LocalBeatmap {
+        archive: None,
         path,
         bytes,
         osz_path: None,
