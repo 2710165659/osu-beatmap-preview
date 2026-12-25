@@ -11,6 +11,9 @@ mod mapping;
 mod source;
 
 use osu_beatmap_preview_core::render::geometry::GameMode;
+use osu_beatmap_preview_core::render::shared::mania::utils::{
+    columns_per_stage, resolve_key_count,
+};
 use osu_beatmap_preview_core::skin::{Skin, SkinConfig, SkinOrigin};
 use osu_beatmap_preview_core::{model::mods::ModSettings, Beatmap};
 
@@ -35,6 +38,7 @@ impl LoadedSkin {
 pub struct SkinTarget {
     mode: GameMode,
     keys: u8,
+    stage_columns: u8,
     has_holds: bool,
     has_spinner: bool,
 }
@@ -42,7 +46,7 @@ pub struct SkinTarget {
 impl SkinTarget {
     pub fn new(mode: GameMode, beatmap: &Beatmap) -> Self {
         let keys = if mode == GameMode::Mania {
-            osu_beatmap_preview_core::render::shared::mania::utils::resolve_key_count(beatmap)
+            resolve_key_count(beatmap)
                 .ok()
                 .and_then(|keys| u8::try_from(keys).ok())
                 .unwrap_or(4)
@@ -58,6 +62,7 @@ impl SkinTarget {
         Self {
             mode,
             keys,
+            stage_columns: columns_per_stage(beatmap, i32::from(keys)) as u8,
             has_holds,
             has_spinner,
         }
@@ -182,6 +187,7 @@ pub fn load_skin<'a>(
     SkinTarget {
         mode,
         keys,
+        stage_columns: keys,
         has_holds: true,
         has_spinner: true,
     }

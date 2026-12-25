@@ -3,6 +3,7 @@
 use crate::domain::errors::PreviewError;
 use crate::domain::models::{Beatmap, ManiaHitObject, TimingPoint};
 use crate::domain::parser::round_half_even;
+pub use crate::domain::rulesets::mania::columns_per_stage;
 use crate::render::canvas::Rgba;
 use std::collections::BTreeMap;
 

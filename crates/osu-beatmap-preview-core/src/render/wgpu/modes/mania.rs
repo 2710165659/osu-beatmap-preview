@@ -16,7 +16,9 @@ use crate::render::cpu::modes::mania::{
 };
 use crate::render::geometry::{GameMode, OutputFormat};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
+#[cfg(test)]
 use crate::render::shared::mania::config::load_mania_skin_config;
+use crate::render::shared::mania::config::ManiaSkinConfig;
 use crate::render::shared::mania::{
     animation::{
         build_video_layout, mania_flashlight, mania_note_cover, mania_visibility_timeline,
@@ -100,7 +102,7 @@ pub fn prepare_realtime_with_skin(
     let visibility = (hidden || fade_in || flashlight)
         .then(|| mania_visibility_timeline(&hit_objects, &beatmap.break_periods));
     let speed = mods.map_or(1.0, |value| value.speed_multiplier);
-    let skin_config = load_mania_skin_config(key_count, OutputFormat::Mp4);
+    let skin_config = ManiaSkinConfig::for_beatmap(beatmap, key_count, OutputFormat::Mp4);
     // 与 MP4 导出用同一套画布布局：物件层就是 16:9 画布本身，
     // 否则 FL 遮罩只盖住舞台区域，合成阶段补出的背景不会被压暗。
     let layout = build_video_layout(&skin_config, OutputFormat::Mp4);
@@ -209,7 +211,6 @@ pub fn prepare_realtime_with_skin(
                 .with_skin(Some(ext));
                 let t = absolute_time_ms as f64;
                 stage::draw_stage_background(&mut scene, ext, &resolved);
-                stage::draw_barlines(&mut scene, &resolved, &barlines, snapshot_pos, ppu);
                 draw_sv_scene_skinned(&mut scene, &sv_sprites, snapshot_pos, &resolved, ppu);
                 let note_cover = (hidden || fade_in)
                     .then(|| {
@@ -225,7 +226,9 @@ pub fn prepare_realtime_with_skin(
                     time_ms: t,
                     hidden: note_cover.as_ref(),
                     activity: Some(&activity),
+                    show_hit_flash: hit_flashes.is_some(),
                 };
+                stage.draw_underlay(&mut scene, None, &barlines, snapshot_pos, ppu);
                 if !stage.preview(
                     &mut scene,
                     &hit_objects,
@@ -388,43 +391,18 @@ fn draw_background_scene(
     layout: &crate::render::shared::mania::animation::AnimationLayout,
 ) {
     let top = layout.playfield_top;
-    let lane_left = left + layout.left_panel_width;
-    let lane_right = lane_left + layout.lane_area_width;
-    scene.rectangle(
-        rect(left, top, layout.segment_width, layout.playfield_height),
-        layout.lane_background,
-    );
-    scene.rectangle(
-        rect(left, top, layout.left_panel_width, layout.playfield_height),
-        layout.left_panel_background,
-    );
-    scene.rectangle(
-        rect(
-            lane_right,
-            top,
-            layout.left_panel_width,
-            layout.playfield_height,
-        ),
-        layout.left_panel_background,
-    );
-    for (lane, &width) in layout.column_widths.iter().enumerate() {
-        scene.rectangle(
-            rect(
-                lane_left + layout.column_left_offsets[lane],
-                top,
-                width,
-                layout.playfield_height,
-            ),
-            layout.column_background,
+    layout.visit_background(left, |x, width, color| {
+        scene.rectangle(rect(x, top, width, layout.playfield_height), color);
+    });
+    let judgement_y = top + layout.hit_position_y;
+    for (left, right) in layout.stage_bounds(left) {
+        scene.line(
+            [left as f32, judgement_y as f32],
+            [right as f32, judgement_y as f32],
+            (2.0 * layout.render_scale).max(1.0) as f32,
+            layout.judgement_line_color,
         );
     }
-    let judgement_y = top + layout.hit_position_y;
-    scene.line(
-        [left as f32, judgement_y as f32],
-        [(left + layout.segment_width) as f32, judgement_y as f32],
-        (2.0 * layout.render_scale).max(1.0) as f32,
-        layout.judgement_line_color,
-    );
 }
 
 fn draw_sv_scene_skinned(

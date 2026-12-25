@@ -166,7 +166,7 @@ pub struct ManiaSkinAssets {
     pub stage_right: Option<SkinSprite>,
     pub stage_bottom: Option<SkinSprite>,
     pub stage_hint: Option<SkinSprite>,
-    pub stage_light: Option<SkinSprite>,
+    pub stage_light: Option<SkinAnimation>,
     pub warning_arrow: Option<SkinSprite>,
     pub lighting_n: Option<SkinAnimation>,
     pub lighting_l: Option<SkinAnimation>,

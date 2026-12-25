@@ -241,18 +241,9 @@ fn apply_mania_field(mania: &mut ManiaKeySkinConfig, key: &str, val: &str) {
             }
         }
         "barlineheight" => mania.barline_height = parse_f32(val).or(mania.barline_height),
-        "lightingnwidth" => {
-            let list = parse_f32_list(val);
-            if !list.is_empty() {
-                mania.lighting_n_width = list;
-            }
-        }
-        "lightinglwidth" => {
-            let list = parse_f32_list(val);
-            if !list.is_empty() {
-                mania.lighting_l_width = list;
-            }
-        }
+        // Legacy 按列处理无效项，零值回退到该列宽度，不能让后续列错位。
+        "lightingnwidth" => mania.lighting_n_width = lighting_widths(val),
+        "lightinglwidth" => mania.lighting_l_width = lighting_widths(val),
         "widthfornoteheightscale" => {
             mania.width_for_note_height_scale =
                 parse_f32(val).or(mania.width_for_note_height_scale);
@@ -407,6 +398,12 @@ fn assign_bool(target: &mut bool, val: &str) {
 fn parse_f32(val: &str) -> Option<f32> {
     let v = val.parse::<f32>().ok()?;
     v.is_finite().then_some(v)
+}
+
+fn lighting_widths(val: &str) -> Vec<f32> {
+    val.split(',')
+        .map(|v| parse_f32(v.trim()).unwrap_or_default())
+        .collect()
 }
 
 fn parse_f32_list(val: &str) -> Vec<f32> {

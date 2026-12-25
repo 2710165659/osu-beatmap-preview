@@ -7,7 +7,10 @@ use crate::render::canvas::Rgba;
 use crate::render::shared::mania::constants as mania_constants;
 use crate::render::visibility::{Flashlight, FlashlightKind, ManiaHidden, VisibilityTimeline};
 
+#[derive(Clone)]
 pub struct AnimationLayout {
+    /// 场地被等分时两个舞台起点的横向距离。单舞台不偏移。
+    pub(crate) stage_stride: Option<i64>,
     pub segment_width: i64,
     pub playfield_height: i64,
     pub lane_area_width: i64,
@@ -34,6 +37,62 @@ pub struct AnimationLayout {
     pub column_background: Rgba,
     pub left_panel_background: Rgba,
     pub judgement_line_color: Rgba,
+}
+
+impl AnimationLayout {
+    /// ManiaPlayfield 将画布等分，每个 Stage 在对应单元格居中。
+    /// ColumnFlow 在每个舞台从第 0 列开始查宽度和间距，音符仍使用全局列号。
+    pub(crate) fn arrange_dual_stages(&mut self) {
+        let half = self.column_widths.len() / 2;
+        let stride = self.image_width / 2;
+        let width = self.column_left_offsets[half - 1] + self.column_widths[half - 1];
+        let (left, right) = self.column_widths.split_at_mut(half);
+        right.copy_from_slice(left);
+        let (left, right) = self.column_left_offsets.split_at_mut(half);
+        for (offset, &x) in right.iter_mut().zip(left.iter()) {
+            *offset = x + stride;
+        }
+        self.stage_stride = Some(stride);
+        self.lane_area_width = width + stride;
+        self.segment_width = self.lane_area_width + 2 * self.left_panel_width;
+        self.playfield_left = (self.image_width - self.segment_width) / 2;
+        self.content.x = 0;
+        self.content.width = self.image_width;
+    }
+
+    pub(crate) fn stage_offsets(&self) -> impl Iterator<Item = i64> {
+        std::iter::once(0).chain(self.stage_stride)
+    }
+
+    pub(crate) fn stage_width(&self) -> i64 {
+        self.lane_area_width - self.stage_stride.unwrap_or_default()
+    }
+
+    pub(crate) fn stage_bounds(&self, left: i64) -> impl Iterator<Item = (i64, i64)> {
+        let width = self.stage_width() + 2 * self.left_panel_width;
+        self.stage_offsets()
+            .map(move |offset| (left + offset, left + offset + width))
+    }
+
+    // 默认舞台的侧板和轨道范围由同一份布局决定，CPU 和场景后端分别处理覆盖与混合。
+    pub(crate) fn visit_background(&self, left: i64, mut rect: impl FnMut(i64, i64, Rgba)) {
+        for (start, end) in self.stage_bounds(left) {
+            rect(start, end - start, self.lane_background);
+            rect(start, self.left_panel_width, self.left_panel_background);
+            rect(
+                end - self.left_panel_width,
+                self.left_panel_width,
+                self.left_panel_background,
+            );
+        }
+        for (&offset, &width) in self.column_left_offsets.iter().zip(&self.column_widths) {
+            rect(
+                left + self.left_panel_width + offset,
+                width,
+                self.column_background,
+            );
+        }
+    }
 }
 
 pub fn mania_visibility_timeline(
@@ -91,6 +150,17 @@ pub fn mania_flashlight(
 }
 
 pub fn build_layout(
+    skin_config: &ManiaSkinConfig,
+    output_format: crate::render::geometry::OutputFormat,
+) -> AnimationLayout {
+    let mut layout = base_layout(skin_config, output_format);
+    if skin_config.stage_columns < skin_config.column_widths.len() {
+        layout.arrange_dual_stages();
+    }
+    layout
+}
+
+fn base_layout(
     skin_config: &ManiaSkinConfig,
     output_format: crate::render::geometry::OutputFormat,
 ) -> AnimationLayout {
@@ -216,6 +286,7 @@ pub fn build_layout(
             crate::render::geometry::OutputFormat::Png => unreachable!("PNG 不使用动画布局"),
         };
     AnimationLayout {
+        stage_stride: None,
         segment_width,
         playfield_height,
         lane_area_width,
@@ -256,7 +327,7 @@ pub fn build_video_layout(
     skin_config: &ManiaSkinConfig,
     output_format: crate::render::geometry::OutputFormat,
 ) -> AnimationLayout {
-    let layout = build_layout(skin_config, output_format);
+    let layout = base_layout(skin_config, output_format);
     let content_width = layout.content.width;
     let content_height = layout.playfield_height;
     let canvas = crate::render::geometry::video_canvas(crate::render::geometry::PixelRect {
@@ -265,7 +336,7 @@ pub fn build_video_layout(
         width: content_width,
         height: content_height,
     });
-    AnimationLayout {
+    let mut layout = AnimationLayout {
         image_width: canvas.width as i64,
         image_height: canvas.height as i64,
         playfield_left: layout.playfield_left + canvas.origin_x,
@@ -277,7 +348,11 @@ pub fn build_video_layout(
             height: content_height,
         },
         ..layout
+    };
+    if skin_config.stage_columns < skin_config.column_widths.len() {
+        layout.arrange_dual_stages();
     }
+    layout
 }
 
 /// 将 0..=1 的配置透明度转换为黑色轨道叠加层的 alpha 字节。

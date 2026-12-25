@@ -21,6 +21,7 @@ fn textures(names: &[&str]) -> MemorySkinSource {
 const STANDARD: SkinTarget = SkinTarget {
     mode: GameMode::Standard,
     keys: 0,
+    stage_columns: 0,
     has_holds: true,
     has_spinner: true,
 };
@@ -74,6 +75,7 @@ fn only_mode_specific_beatmap_resources_or_combo_font_enable_classic() {
         let target = SkinTarget {
             mode,
             keys: 4,
+            stage_columns: 4,
             ..STANDARD
         };
         for name in [
@@ -163,6 +165,16 @@ fn slider_prefix_uses_circle_provider_but_lookups_cross_layers() {
 }
 
 #[test]
+fn invalid_light_width_preserves_the_other_lanes() {
+    let config = crate::parse_skin_ini(
+        b"[Mania]\nKeys:4\nLightingNWidth:55,,invalid,42\nLightingLWidth:0,36",
+    );
+    let keys = &config.mania_keys[&4];
+    assert_eq!(keys.lighting_n_width, [55., 0., 0., 42.]);
+    assert_eq!(keys.lighting_l_width, [0., 36.]);
+}
+
+#[test]
 fn mania_chart_uses_current_key_count_and_skips_hud_and_stage() {
     let mut user = textures(&[
         "Four/HEAD@2x",
@@ -177,6 +189,7 @@ fn mania_chart_uses_current_key_count_and_skips_hud_and_stage() {
         let target = SkinTarget {
             mode: GameMode::Mania,
             keys,
+            stage_columns: keys,
             ..STANDARD
         };
         let loaded = target.load(Some(&mut user), None, None, SkinUsage::Chart);
@@ -186,6 +199,42 @@ fn mania_chart_uses_current_key_count_and_skips_hud_and_stage() {
         assert!(skin.common.score_digits.digits[0].is_none());
         assert!(skin.common.cursor.is_none());
         assert!(skin.mania.stage_left.is_none());
+    }
+}
+
+#[test]
+fn ten_key_and_five_key_dual_keep_global_overrides_but_use_different_fallbacks() {
+    let map = osu_beatmap_preview_core::parse_beatmap_bytes(
+        b"osu file format v14\n[General]\nMode:0\n[Difficulty]\nCircleSize:4\nSliderMultiplier:1.4\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n64,192,1000,1,0\n",
+    ).unwrap();
+    let target = |keys, dual_stage| {
+        let mods = ModSettings {
+            mania_keys: Some(keys),
+            dual_stage,
+            ..Default::default()
+        };
+        let converted = osu_beatmap_preview_core::mania_convert(&map, 3, Some(&mods)).unwrap();
+        SkinTarget::new(GameMode::Mania, &converted)
+    };
+    let single = target(10, false);
+    let dual = target(5, true);
+    assert_ne!(single, dual);
+    let mut user = textures(&["mania-keyS", "custom@2x"]);
+    user.insert("skin.ini", b"[Mania]\nKeys:10\nKeyImage8:custom\n".to_vec())
+        .unwrap();
+    for (target, expected) in [(single, vec![8]), (dual, vec![2, 7, 8])] {
+        let skin = target
+            .load(Some(&mut user), None, None, SkinUsage::Full)
+            .skin;
+        let columns = skin
+            .mania
+            .columns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, col)| col.key.as_ref().map(|_| i))
+            .collect::<Vec<_>>();
+        assert_eq!(columns, expected);
+        assert!(skin.mania.columns[8].key.as_ref().unwrap().is_2x);
     }
 }
 
@@ -206,6 +255,8 @@ fn chart_loads_only_visible_animation_frames_and_respects_hold_mods() {
         "mania-note1L",
         "mania-key1",
         "mania-stage-bottom",
+        "mania-stage-light-0",
+        "mania-stage-light-1",
         "score-0",
     ]);
     let target = SkinTarget::for_preview(GameMode::Mania, &beatmap, None);
@@ -232,6 +283,7 @@ fn chart_loads_only_visible_animation_frames_and_respects_hold_mods() {
     assert_eq!(lane.note.as_ref().unwrap().frames().len(), 2);
     assert!(lane.note_body.is_some() && lane.key.is_some());
     assert!(preview.mania.stage_bottom.is_some());
+    assert_eq!(preview.mania.stage_light.unwrap().frames().len(), 2);
     assert!(preview.common.score_digits.digits[0].is_none());
 }
 

@@ -15,7 +15,12 @@ pub(super) fn map_mania(
 
     let columns = (0..keys)
         .map(|col| {
-            let kind = mania_column_kind(keys, col, special_style);
+            // 显式 NoteImage / KeyImage 用全局列号，缺省素材按所在舞台的列型回退。
+            let kind = mania_column_kind(
+                target.stage_columns,
+                col % target.stage_columns,
+                special_style,
+            );
             let (key, key_down) = if usage == SkinUsage::Chart {
                 (None, None)
             } else {
@@ -94,7 +99,7 @@ pub(super) fn map_mania(
         mania_cfg.and_then(|cfg| cfg.stage_hint.as_deref()),
         "mania-stage-hint",
     );
-    mania.stage_light = loader.sprite_with_default(
+    mania.stage_light = loader.animation_with_default(
         mania_cfg.and_then(|cfg| cfg.stage_light.as_deref()),
         "mania-stage-light",
     );

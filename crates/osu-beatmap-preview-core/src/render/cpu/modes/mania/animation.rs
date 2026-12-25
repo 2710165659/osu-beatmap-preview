@@ -16,9 +16,7 @@ use crate::render::cpu::AnimationFrames;
 use crate::render::shared::draw::SkinnedImg;
 
 use crate::render::shared::mania::layout::ManiaResolvedSkin;
-use crate::render::shared::mania::stage::{
-    draw_barlines, draw_stage_background, ScrollPosition, StageFrame,
-};
+use crate::render::shared::mania::stage::{draw_stage_background, ScrollPosition, StageFrame};
 use crate::render::text::{draw_text, render_text_sprite, text_size};
 use crate::render::visibility::VisibilityTimeline;
 use crate::skin::Skin;
@@ -29,7 +27,9 @@ use super::{
 };
 
 use super::hit_flash::HitFlashes;
+#[cfg(test)]
 use super::skin::load_mania_skin_config;
+use super::skin::ManiaSkinConfig;
 use crate::render::shared::mania::activity::LaneActivity;
 pub use crate::render::shared::mania::{animation::*, scroll::*};
 
@@ -113,7 +113,11 @@ pub fn prepare_mania_gif_frames_with_skin(
         )
     };
 
-    let skin_config = load_mania_skin_config(key_count, crate::render::geometry::OutputFormat::Gif);
+    let skin_config = ManiaSkinConfig::for_beatmap(
+        beatmap,
+        key_count,
+        crate::render::geometry::OutputFormat::Gif,
+    );
     let resolved_skin = skin.as_deref().map(|ext| {
         ManiaResolvedSkin::resolve(
             ext,
@@ -125,14 +129,7 @@ pub fn prepare_mania_gif_frames_with_skin(
         )
     });
     let (layout, hit_position) = if let Some(resolved) = &resolved_skin {
-        (
-            AnimationLayout {
-                column_left_offsets: resolved.layout.column_left_offsets.clone(),
-                column_widths: resolved.layout.column_widths.clone(),
-                ..resolved.layout
-            },
-            resolved.hit_position,
-        )
+        (resolved.layout.clone(), resolved.hit_position)
     } else {
         (
             build_layout(&skin_config, crate::render::geometry::OutputFormat::Gif),
@@ -389,22 +386,23 @@ impl ManiaFrameRenderer {
                 })
                 .flatten();
             let mut skinned = SkinnedImg::new(&mut frame, Some(ext), snapshot_time);
-            draw_barlines(
-                &mut skinned,
-                resolved,
-                &self.barlines,
-                snapshot_pos,
-                self.pixels_per_scroll_unit,
-            );
-            let drawn_lighting = StageFrame {
+            let stage = StageFrame {
                 skin: ext,
                 resolved,
                 palette: &self.palette,
                 time_ms: t,
                 hidden: note_cover.as_ref(),
                 activity: self.activity.as_ref(),
-            }
-            .preview(
+                show_hit_flash: self.hit_flashes.is_some(),
+            };
+            stage.draw_underlay(
+                &mut skinned,
+                None,
+                &self.barlines,
+                snapshot_pos,
+                self.pixels_per_scroll_unit,
+            );
+            let drawn_lighting = stage.preview(
                 &mut skinned,
                 &self.hit_objects,
                 &self.pos_start,
@@ -529,19 +527,12 @@ impl ManiaVideoFrameRenderer {
             .then(|| mania_visibility_timeline(&hit_objects, &beatmap.break_periods));
         let speed = mods.map_or(1.0, |m| m.speed_multiplier);
         let format = crate::render::geometry::OutputFormat::Mp4;
-        let skin_config = load_mania_skin_config(key_count, format);
+        let skin_config = ManiaSkinConfig::for_beatmap(beatmap, key_count, format);
         let resolved_skin = skin.as_deref().map(|ext| {
             ManiaResolvedSkin::resolve(ext, key_count, &skin_config, format, None, false)
         });
         let (layout, hit_position) = if let Some(resolved) = &resolved_skin {
-            (
-                AnimationLayout {
-                    column_left_offsets: resolved.layout.column_left_offsets.clone(),
-                    column_widths: resolved.layout.column_widths.clone(),
-                    ..resolved.layout
-                },
-                resolved.hit_position,
-            )
+            (resolved.layout.clone(), resolved.hit_position)
         } else {
             (
                 build_video_layout(&skin_config, format),
@@ -720,51 +711,20 @@ pub fn gif_frame_origin(
 pub fn draw_segment_background(canvas: &mut Img, seg_left: i64, layout: &AnimationLayout) {
     // GIF 不绘制小节线、节拍线和轨道分隔线，只保留灰色侧板与判定线。
     let playfield_top = layout.playfield_top;
-    let lane_area_left = seg_left + layout.left_panel_width;
-    let lane_area_right = lane_area_left + layout.lane_area_width;
-
-    canvas.set_rect_size(
-        seg_left,
-        playfield_top,
-        layout.segment_width,
-        layout.playfield_height,
-        layout.lane_background,
-    );
-    canvas.set_rect_size(
-        seg_left,
-        playfield_top,
-        layout.left_panel_width,
-        layout.playfield_height,
-        layout.left_panel_background,
-    );
-    canvas.set_rect_size(
-        lane_area_right,
-        playfield_top,
-        layout.left_panel_width,
-        layout.playfield_height,
-        layout.left_panel_background,
-    );
-
-    for (lane_index, &lane_width) in layout.column_widths.iter().enumerate() {
-        let lane_left = lane_area_left + layout.column_left_offsets[lane_index];
-        canvas.set_rect_size(
-            lane_left,
-            playfield_top,
-            lane_width,
-            layout.playfield_height,
-            layout.column_background,
+    layout.visit_background(seg_left, |x, width, color| {
+        canvas.set_rect_size(x, playfield_top, width, layout.playfield_height, color);
+    });
+    let judgement_y = playfield_top + layout.hit_position_y;
+    for (seg_left, seg_right) in layout.stage_bounds(seg_left) {
+        canvas.draw_line(
+            seg_left as f64,
+            judgement_y as f64,
+            seg_right as f64,
+            judgement_y as f64,
+            (2.0 * layout.render_scale).max(1.0),
+            layout.judgement_line_color,
         );
     }
-
-    let judgement_y = playfield_top + layout.hit_position_y;
-    canvas.draw_line(
-        seg_left as f64,
-        judgement_y as f64,
-        (seg_left + layout.segment_width) as f64,
-        judgement_y as f64,
-        (2.0 * layout.render_scale).max(1.0),
-        layout.judgement_line_color,
-    );
 }
 
 pub fn draw_gif_sv_indicators(
@@ -1108,6 +1068,7 @@ mod tests {
 
     fn test_layout() -> AnimationLayout {
         AnimationLayout {
+            stage_stride: None,
             segment_width: 100,
             playfield_height: 768,
             lane_area_width: 80,

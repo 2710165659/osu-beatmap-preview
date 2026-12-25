@@ -11,6 +11,20 @@ use crate::render::shared::mania::notes::{NotePosition, NoteStyle};
 use crate::skin::Skin;
 
 const DEFAULT_ANIM_FPS: f64 = 60.0;
+const LEGACY_HIT_POSITION: f32 = 402.0;
+const LEGACY_COLUMN_WIDTH: f32 = 30.0;
+
+// Legacy 即使没有对应键数的 [Mania] 节，也有一套独立于程序默认样式的几何参数。
+// 仅覆盖 HUD 的皮肤仍沿用项目配置。
+fn has_legacy_columns(skin: &Skin, keys: u8) -> bool {
+    skin.config.mania_keys.contains_key(&keys)
+        || skin
+            .mania
+            .columns
+            .iter()
+            .any(|col| col.key.is_some() || col.note.is_some())
+}
+
 /// 合并外部 `skin.ini`，项目配置与默认值后的 Mania 运行时布局与配色。
 pub(crate) struct ManiaResolvedSkin {
     pub layout: AnimationLayout,
@@ -34,8 +48,7 @@ pub(crate) struct ManiaResolvedSkin {
     pub hold_color: Rgba,
     pub judgement_line_color: Rgba,
     pub notes: Vec<NoteStyle>,
-    pub lighting_n_widths: Vec<Option<f32>>,
-    pub lighting_l_widths: Vec<Option<f32>>,
+    pub lighting_scales: Vec<[f32; 2]>,
     pub light_fps: f64,
     pub anim_fps: f64,
     /// 480 高逻辑坐标到输出像素的比例。
@@ -54,10 +67,13 @@ impl ManiaResolvedSkin {
         let keys = key_count.max(1) as usize;
         let ext = skin.config.mania_keys.get(&(key_count as u8));
 
-        let hit_position = ext
+        let raw_hit_pos = ext
             .and_then(|c| c.hit_position)
             .filter(|v| v.is_finite())
-            .map(|raw| (480.0 - (raw as f64).clamp(0.0, 480.0)) * 1.6)
+            .or_else(|| has_legacy_columns(skin, key_count as u8).then_some(LEGACY_HIT_POSITION))
+            .map(|v| f64::from(v.clamp(240.0, 480.0)));
+        let hit_position = raw_hit_pos
+            .map(|pos| (480.0 - pos) * 1.6)
             .unwrap_or(base_config.hit_position);
         let combo_position = ext
             .and_then(|c| c.combo_position)
@@ -72,6 +88,7 @@ impl ManiaResolvedSkin {
             merge_column_config(skin, key_count, base_config);
 
         let merged_config = ManiaSkinConfig {
+            stage_columns: base_config.stage_columns,
             hit_position,
             combo_position,
             score_position,
@@ -80,11 +97,6 @@ impl ManiaResolvedSkin {
         };
 
         let mut layout = build_video_layout(&merged_config, output_format);
-        let raw_hit_pos = ext
-            .and_then(|c| c.hit_position)
-            .filter(|v| v.is_finite())
-            .map(|v| (v as f64).clamp(0.0, 480.0));
-
         if let Some((width, height)) = dimensions {
             let dx = (i64::from(width) - layout.image_width) / 2;
             layout.playfield_left += dx;
@@ -103,7 +115,7 @@ impl ManiaResolvedSkin {
             layout.image_height = height.into();
         }
 
-        // 未配置皮肤 HitPosition 时才为 HUD 预留底部空间，避免裁切皮肤按键底部或强行抬高判定线。
+        // 仅程序默认布局为 HUD 预留空间，避免改变 Legacy 判定线与按键的相对位置。
         if reserve_hud && raw_hit_pos.is_none() {
             let line = layout
                 .hit_position_y
@@ -123,7 +135,11 @@ impl ManiaResolvedSkin {
 
         let unit_scale = (layout.playfield_height as f64 / 480.0) as f32;
 
-        if let Some(start) = ext.and_then(|c| c.column_start).filter(|v| v.is_finite()) {
+        if layout.stage_stride.is_some() {
+            if dimensions.is_some() {
+                layout.arrange_dual_stages();
+            }
+        } else if let Some(start) = ext.and_then(|c| c.column_start).filter(|v| v.is_finite()) {
             let start_px = (start.clamp(0.0, 1280.0) as f64 * unit_scale as f64).round() as i64;
             let max_left = (layout.image_width - layout.lane_area_width).max(0);
             let lane_left = start_px.clamp(0, max_left);
@@ -139,16 +155,19 @@ impl ManiaResolvedSkin {
 
         let column_line_widths = column_line_widths_768
             .iter()
+            .take(base_config.stage_columns + 1)
             .map(|&w| {
                 if w <= 0 {
                     0
                 } else {
-                    scale_px(scale_px(w as f64, 0.5) as f64, layout.render_scale).max(1)
+                    (w as f64 * 0.740 * layout.playfield_height as f64 / 768.0)
+                        .round()
+                        .max(1.0) as i64
                 }
             })
             .collect();
 
-        let column_colors = (0..keys)
+        let column_colors = (0..base_config.stage_columns)
             .map(|i| {
                 ext.and_then(|c| c.colour_columns.get(&(i as u8)).copied())
                     .unwrap_or(layout.column_background)
@@ -163,9 +182,13 @@ impl ManiaResolvedSkin {
         let column_line_color = ext
             .and_then(|c| c.colour_column_line)
             .unwrap_or([255, 255, 255, 255]);
-        let judgement_line_color = ext
-            .and_then(|c| c.colour_judgement_line)
-            .unwrap_or(layout.judgement_line_color);
+        let judgement_line_color =
+            ext.and_then(|c| c.colour_judgement_line)
+                .unwrap_or(if raw_hit_pos.is_some() {
+                    [255; 4]
+                } else {
+                    layout.judgement_line_color
+                });
 
         let upside_down = ext.and_then(|c| c.upside_down).unwrap_or(false);
         let notes = NoteStyle::for_columns(
@@ -177,11 +200,19 @@ impl ManiaResolvedSkin {
             layout.note_side_padding,
         );
 
-        let lighting_n_widths = (0..keys)
-            .map(|i| ext.and_then(|c| list_at(&c.lighting_n_width, i)))
-            .collect();
-        let lighting_l_widths = (0..keys)
-            .map(|i| ext.and_then(|c| list_at(&c.lighting_l_width, i)))
+        // Legacy 贴图按 768 高缩放。2.5 起 LightingN/LWidth 是相对 30 单位标准列的倍率，
+        // 缺失的列按各自 ColumnWidth 回退，不沿用上一个光效宽度。
+        let texture_scale = layout.playfield_height as f32 / 768.0;
+        let lighting_scales = (0..keys)
+            .map(|i| {
+                let Some(cfg) = ext.filter(|_| skin.config.version.0 >= 2.5) else {
+                    return [texture_scale; 2];
+                };
+                let column = list_at(&cfg.column_width, i).unwrap_or(LEGACY_COLUMN_WIDTH);
+                [&cfg.lighting_n_width, &cfg.lighting_l_width].map(|widths| {
+                    texture_scale * list_at(widths, i).unwrap_or(column) / LEGACY_COLUMN_WIDTH
+                })
+            })
             .collect();
 
         let anim_fps = skin
@@ -192,7 +223,7 @@ impl ManiaResolvedSkin {
         let light_fps = ext
             .and_then(|c| c.light_frame_per_second)
             .filter(|fps| fps.is_finite() && *fps > 0.0)
-            .unwrap_or(anim_fps);
+            .unwrap_or(DEFAULT_ANIM_FPS);
 
         Self {
             layout,
@@ -226,8 +257,7 @@ impl ManiaResolvedSkin {
                 .unwrap_or([255, 191, 51, 255]),
             judgement_line_color,
             notes,
-            lighting_n_widths,
-            lighting_l_widths,
+            lighting_scales,
             light_fps,
             anim_fps,
             unit_scale,
@@ -309,39 +339,42 @@ pub(crate) fn merge_column_config(
     let keys = key_count.max(1) as usize;
     let ext = skin.config.mania_keys.get(&(key_count as u8));
 
-    let column_widths_768 = ext
-        .filter(|c| !c.column_width.is_empty())
-        .map(|c| normalize_f32_to_768(&c.column_width, keys, MAX_COLUMN_WIDTH_480))
-        .unwrap_or_else(|| base_config.column_widths.clone());
-
-    let column_line_widths_768 = ext
-        .filter(|c| !c.column_line_width.is_empty())
-        .map(|c| normalize_f32_to_768(&c.column_line_width, keys + 1, MAX_COLUMN_GAP_480))
-        .unwrap_or_else(|| base_config.column_line_widths.clone());
-
-    let column_spacing_768 = ext
-        .filter(|c| !c.column_spacing.is_empty() && keys > 1)
-        .map(|c| normalize_f32_to_768(&c.column_spacing, keys - 1, MAX_COLUMN_GAP_480));
-
-    // 把列间距并入内部列分隔宽以计算列偏移，同时保留独立线宽用于绘制分隔线。
-    let mut combined_gaps_768 = column_line_widths_768.clone();
-    if let Some(spacing) = &column_spacing_768 {
-        for (i, &gap) in spacing.iter().enumerate() {
-            combined_gaps_768[i + 1] += gap;
-        }
+    if !has_legacy_columns(skin, key_count as u8) {
+        return (
+            base_config.column_widths.clone(),
+            base_config.column_line_widths.clone(),
+            base_config.column_line_widths.clone(),
+        );
     }
 
-    // 双舞台模式 (SplitStages) 在中间列之间加入 StageSeparation 间距。
-    let split_stages = ext
-        .and_then(|c| c.split_stages)
-        .unwrap_or(keys >= 10 && keys.is_multiple_of(2));
-    if split_stages && keys >= 2 && keys.is_multiple_of(2) {
-        let sep_480 = ext
-            .and_then(|c| c.stage_separation)
-            .filter(|v| v.is_finite())
-            .unwrap_or(40.0)
-            .clamp(5.0, MAX_COLUMN_GAP_480);
-        combined_gaps_768[keys / 2] += ((sep_480 as f64) * 1.6).round() as i64;
+    // ColumnFlow 只给 ColumnSpacing 留空。分隔线在列内绘制，SplitStages 和
+    // StageSeparation 只是 skin.ini 的保留字段，不能从键数推断舞台间距。
+    let column_widths_768 = (0..keys)
+        .map(|i| {
+            let width = ext
+                .and_then(|c| list_at(&c.column_width, i))
+                .unwrap_or(LEGACY_COLUMN_WIDTH);
+            (width.min(MAX_COLUMN_WIDTH_480) * 1.6).round() as i64
+        })
+        .collect();
+    let column_line_widths_768 = (0..=keys)
+        .map(|i| {
+            // LegacyManiaSkinDecoder 对 ColumnLineWidth 不应用 1.6 倍缩放。
+            let width = ext
+                .and_then(|c| c.column_line_width.get(i))
+                .copied()
+                .unwrap_or(2.0);
+            width.clamp(0.0, MAX_COLUMN_GAP_480).round() as i64
+        })
+        .collect();
+    let mut combined_gaps_768 = vec![0; keys + 1];
+    if let Some(cfg) = ext {
+        for (gap, &spacing) in combined_gaps_768[1..keys]
+            .iter_mut()
+            .zip(&cfg.column_spacing)
+        {
+            *gap = (spacing.clamp(0.0, MAX_COLUMN_GAP_480) * 1.6).round() as i64;
+        }
     }
 
     (column_widths_768, column_line_widths_768, combined_gaps_768)
@@ -360,29 +393,56 @@ fn clamp_pos_480(v: f32) -> i64 {
     }
 }
 
-fn normalize_f32_to_768(raw: &[f32], count: usize, max_480: f32) -> Vec<i64> {
-    let mut values: Vec<i64> = raw
-        .iter()
-        .map(|&v| {
-            let clamped = if v.is_finite() {
-                v.clamp(0.0, max_480)
-            } else {
-                0.0
-            };
-            ((clamped as f64) * 1.6).round() as i64
-        })
-        .collect();
-    if values.is_empty() {
-        values.push(0);
-    }
-    while values.len() < count {
-        values.push(*values.last().unwrap());
-    }
-    values.truncate(count);
-    values
+fn list_at(list: &[f32], index: usize) -> Option<f32> {
+    let val = list.get(index).copied()?;
+    (val.is_finite() && val > 0.0).then_some(val.min(MAX_LIGHTING_WIDTH_480))
 }
 
-fn list_at(list: &[f32], index: usize) -> Option<f32> {
-    let val = list.get(index).or_else(|| list.last()).copied()?;
-    (val.is_finite() && val > 0.0).then_some(val.min(MAX_LIGHTING_WIDTH_480))
+#[cfg(test)]
+mod tests {
+    use super::super::config::load_mania_skin_config;
+    use super::*;
+    use crate::render::canvas::Img;
+    use crate::skin::{ManiaColumnAssets, SkinSprite};
+
+    #[test]
+    fn legacy_without_mania_section_uses_classic_columns_and_target() {
+        let mut skin = Skin::default();
+        skin.mania.columns.push(ManiaColumnAssets {
+            key: Some(SkinSprite::new(Arc::new(Img::new(1, 1, [255; 4])), false)),
+            ..Default::default()
+        });
+        for format in [OutputFormat::Gif, OutputFormat::Mp4] {
+            let base = load_mania_skin_config(5, format);
+            let (widths, lines, gaps) = merge_column_config(&skin, 5, &base);
+            assert_eq!(widths, [48; 5]);
+            assert_eq!(lines, [2; 6]);
+            assert_eq!(gaps, [0; 6]);
+            let resolved =
+                ManiaResolvedSkin::resolve(&skin, 5, &base, format, Some((1280, 720)), true);
+            assert_eq!(resolved.hit_y(), 603);
+            assert_eq!(resolved.lighting_scales[0], [0.9375; 2]);
+        }
+    }
+
+    #[test]
+    fn ten_keys_only_reserve_explicit_spacing_between_columns() {
+        let base = load_mania_skin_config(10, OutputFormat::Mp4);
+        let mut skin = Skin::default();
+        for split in [None, Some(true), Some(false)] {
+            let cfg = skin.config.mania_keys.entry(10).or_default();
+            cfg.split_stages = split;
+            cfg.stage_separation = Some(40.);
+            cfg.column_width = vec![45.; 10];
+            cfg.column_line_width = vec![2.; 11];
+            cfg.column_spacing = vec![0.; 9];
+            cfg.column_spacing[1] = 5.;
+            let (widths, _, gaps) = merge_column_config(&skin, 10, &base);
+            let (widths, offsets, total) =
+                super::super::animation::build_scaled_columns(&widths, &gaps, 1.25);
+            assert_eq!(offsets[5], offsets[4] + widths[4]);
+            assert_eq!(offsets[2] - offsets[1] - widths[1], 5);
+            assert_eq!(total, 455);
+        }
+    }
 }

@@ -7,6 +7,8 @@ use crate::render::shared::mania::constants as mania_constants;
 
 /// 单个键数对应的 mania 皮肤配置。
 pub struct ManiaSkinConfig {
+    /// 每个舞台的列数，总键数仍用于读取皮肤配置。
+    pub(crate) stage_columns: usize,
     /// 判定线距底部的逻辑距离（768 高坐标系）。
     pub hit_position: f64,
     /// 连击中心的纵向位置（480 高坐标系）。
@@ -17,6 +19,19 @@ pub struct ManiaSkinConfig {
     pub column_widths: Vec<i64>,
     /// 列分隔线宽度（keys + 1 个：最左、列间、最右）。
     pub column_line_widths: Vec<i64>,
+}
+
+impl ManiaSkinConfig {
+    pub(crate) fn for_beatmap(
+        beatmap: &crate::model::Beatmap,
+        keys: i32,
+        format: crate::render::geometry::OutputFormat,
+    ) -> Self {
+        Self {
+            stage_columns: super::utils::columns_per_stage(beatmap, keys) as usize,
+            ..load_mania_skin_config(keys, format)
+        }
+    }
 }
 
 /// 按键数加载 mania 皮肤配置；没有匹配块时返回默认值。
@@ -90,6 +105,7 @@ where
     let column_line_widths = normalize_int_list(block.column_line_widths(), keys + 1, 0);
 
     ManiaSkinConfig {
+        stage_columns: keys,
         hit_position: parse_hit_position(block.hit_position()),
         combo_position: block.combo_position(),
         score_position: block.score_position(),
@@ -165,6 +181,7 @@ fn parse_hit_position(raw: i64) -> f64 {
 fn default_skin_config(keys: i32, fallback: SkinFallback) -> ManiaSkinConfig {
     let keys = keys.max(0) as usize;
     ManiaSkinConfig {
+        stage_columns: keys,
         hit_position: fallback.hit_position,
         combo_position: 140,
         score_position: 180,

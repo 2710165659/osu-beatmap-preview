@@ -11,6 +11,7 @@ use crate::domain::shared::conversion::{
     precision_adjusted_beat_length, slider_multiplier, std_objects, TimingCursor,
 };
 
+const DUAL_STAGE_KEY: &str = "PreviewDualStage";
 const SOURCE_MODE_KEY: &str = "PreviewSourceMode";
 const P_FORCE_NOT_STACK: u32 = 1;
 const P_KEEP_SINGLE: u32 = 2;
@@ -245,6 +246,10 @@ pub fn mania_convert(
     new_diff.insert("CircleSize", total_columns.to_string());
     let mut new_general = beatmap.general.clone();
     new_general.insert(SOURCE_MODE_KEY, beatmap.mode().to_string());
+    new_general.insert(
+        DUAL_STAGE_KEY,
+        mods.is_some_and(|m| m.dual_stage).to_string(),
+    );
     new_general.insert("Mode", "3".to_string());
 
     Ok(Beatmap {
@@ -259,6 +264,18 @@ pub fn mania_convert(
         combo_colors: beatmap.combo_colors.clone(),
         beat_divisor: beatmap.beat_divisor,
     })
+}
+
+/// 同为 10 列时，10K 和 5K + DS 的舞台数不同，换肤时仍需保留转谱时的选择。
+/// 原生谱按 ManiaRuleset.MAX_STAGE_KEYS 拆分。奇数高键谱保留所有列，避免丢失末列。
+pub fn columns_per_stage(beatmap: &Beatmap, keys: i32) -> i32 {
+    let converted_dual = beatmap.general.get(SOURCE_MODE_KEY) == Some("0")
+        && beatmap.general.get(DUAL_STAGE_KEY) == Some("true");
+    if keys >= 2 && keys % 2 == 0 && (keys > 10 || converted_dual) {
+        keys / 2
+    } else {
+        keys
+    }
 }
 
 fn mania_resolve_total_columns(

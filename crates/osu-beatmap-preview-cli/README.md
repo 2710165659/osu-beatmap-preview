@@ -305,6 +305,8 @@ legacy_skin:
 
 Standard 在 `render.standard.<格式>.style` 下按 `png`、`gif`、`mp4` 分别配置。`CURSOR_SCALE` 同步缩放光标与拖尾，默认值为 `1.0`。`HIT_ANIMATIONS` 和 `HIT_LIGHTING` 默认均为 `false`，可分别开启完整命中动画和命中光效。关闭命中动画时，打击圈与滑条头在命中后快速淡出。
 
+Mania 在 `render.mania.<格式>.style` 下按 `gif`、`mp4` 分别配置 `SHOW_HIT_FLASH`，默认开启。关闭后隐藏击打闪光和长条持续光效，保留按键与列背景灯。
+
 ### 路径与缓存
 
 | 内容 | 默认位置 |

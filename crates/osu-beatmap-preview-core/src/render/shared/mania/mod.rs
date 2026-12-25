@@ -8,6 +8,7 @@ pub(crate) mod feedback;
 #[cfg(feature = "replay")]
 mod hit_effects;
 pub(crate) mod layout;
+mod lighting;
 pub(crate) mod notes;
 #[cfg(feature = "replay")]
 pub mod replay;
