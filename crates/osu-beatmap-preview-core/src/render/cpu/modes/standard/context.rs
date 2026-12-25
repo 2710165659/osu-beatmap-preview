@@ -763,7 +763,7 @@ pub struct VisibleIndexCache {
 
 impl VisibleIndexCache {
     pub fn new(hit_objects: &[StandardHitObject], settings: &RenderSettings) -> Self {
-        Self::build(hit_objects, settings, |slider| {
+        Self::build(hit_objects, settings, settings.hit_lighting, |slider| {
             settings.max_head_lifetime(slider)
         })
     }
@@ -773,7 +773,8 @@ impl VisibleIndexCache {
         settings: &RenderSettings,
         skin: Option<&crate::skin::Skin>,
     ) -> Self {
-        Self::build(hit_objects, settings, |slider| {
+        let lighting = settings.hit_lighting && skin.is_some_and(|s| s.standard.lighting.is_some());
+        Self::build(hit_objects, settings, lighting, |slider| {
             settings.head_lifetime(slider, skin)
         })
     }
@@ -781,10 +782,16 @@ impl VisibleIndexCache {
     fn build(
         hit_objects: &[StandardHitObject],
         settings: &RenderSettings,
+        lighting: bool,
         lifetime: impl Fn(bool) -> i64,
     ) -> Self {
         let circle = lifetime(false);
         let slider = lifetime(true);
+        let tail_duration = if lighting {
+            crate::render::shared::standard::circle::LIGHTING_MS
+        } else {
+            0
+        };
         Self {
             visibility: crate::render::shared::standard::visibility::ObjectVisibility::new(
                 hit_objects.iter().enumerate().map(|(id, object)| {
@@ -797,7 +804,8 @@ impl VisibleIndexCache {
                             } else {
                                 circle
                             },
-                        ),
+                        )
+                        .max(object.end_time.saturating_add(tail_duration)),
                         id,
                     )
                 }),

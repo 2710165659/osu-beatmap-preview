@@ -52,6 +52,17 @@ impl ReplayDrawTarget for CpuReplayTarget<'_> {
         frame::draw_follow_points(self.image, self.context, self.cache, self.time);
     }
 
+    fn lighting(&mut self, id: usize, center: (f64, f64), age: f64) {
+        crate::render::shared::standard::circle::draw_lighting(
+            self.image,
+            self.context,
+            self.context.custom_skin.as_deref(),
+            id,
+            center,
+            age,
+        );
+    }
+
     fn circle(&mut self, id: usize, position: (f64, f64), state: HeadState) {
         frame::draw_circle_piece(
             self.image,

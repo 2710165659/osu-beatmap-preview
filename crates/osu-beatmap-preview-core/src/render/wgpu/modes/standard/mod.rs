@@ -226,12 +226,25 @@ fn render_scene(
         ),
         [0, 0, 0, 0],
     );
-    // 跟随点在游戏里位于物件层之下，先于物件发出命令。
-    draw_follow_points(&mut scene, context, follow_points, time);
     for &index in visible {
         let object = &context.hit_objects[index];
         if object.hit_type & 8 != 0 {
             draw_spinner(&mut scene, context, object, time);
+        }
+    }
+    draw_follow_points(&mut scene, context, follow_points, time);
+    circle::draw_preview_lighting(
+        &mut scene,
+        context,
+        skin.map(Arc::as_ref),
+        visible,
+        time,
+        |id| Arc::clone(&sliders[id].as_ref().expect("滑条预计算数据必须存在").data),
+    );
+    for &index in visible {
+        let object = &context.hit_objects[index];
+        if object.hit_type & 8 != 0 {
+            continue;
         } else if object.hit_type & 2 != 0 {
             draw_slider(
                 &mut scene,

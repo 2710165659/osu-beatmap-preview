@@ -126,6 +126,11 @@ impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTa
     fn follow_points(&mut self) {
         draw_follow_points(self.scene, self.context, self.follow, self.time);
     }
+    fn lighting(&mut self, id: usize, center: (f64, f64), age: f64) {
+        let skin = self.scene.skin().cloned();
+        circle::draw_lighting(self.scene, self.context, skin.as_deref(), id, center, age);
+    }
+
     fn circle(&mut self, id: usize, position: (f64, f64), state: HeadState) {
         draw_circle_piece(
             self.scene,

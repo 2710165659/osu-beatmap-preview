@@ -70,57 +70,37 @@ pub(super) fn draw(
             position[1] as f64,
             &context.frame_layout,
         );
-        if event.node_id.is_none()
-            && matches!(
-                event.result,
-                HitResult::Meh | HitResult::Ok | HitResult::Great
-            )
-            && age < 1000.0
-        {
-            draw_lighting(
-                image,
-                context,
-                event.object_id,
-                [x as f32, y as f32],
-                scale,
-                age,
-            );
-        }
         feedback::draw_judgement(image, visuals, event.result, event.id, [x, y], scale, age);
     }
 }
 
-fn draw_lighting(
-    image: &mut impl OverlayCanvas,
+pub(super) fn draw_lighting(
+    target: &mut impl ReplayDrawTarget,
     context: &RenderContext,
-    object_id: usize,
-    position: [f32; 2],
-    scale: f64,
-    age: f64,
+    prepared: &PreparedStandard,
+    gameplay: &GameplayTimeline,
+    time: f64,
 ) {
-    let Some(skin) = image.skin().cloned() else {
+    if !context.settings.hit_lighting {
         return;
-    };
-    let Some(lighting) = skin.standard.lighting.as_ref() else {
-        return;
-    };
-    let color = context.combo_info[object_id].color_for_skin(Some(skin.as_ref()));
-    let opacity = if age < 200.0 {
-        0.5 * (age / 200.0)
-    } else {
-        0.5 * (1.0 - (age - 200.0) / 800.0)
-    };
-    let [w, h] = lighting.logical_size();
-    let zoom = scale as f32 * (0.8 + 0.4 * (age / 600.0).clamp(0.0, 1.0) as f32);
-    let mut spec = crate::render::skin::centered(position, [w * zoom, h * zoom]);
-    spec.color = [
-        color[0],
-        color[1],
-        color[2],
-        (opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
-    ];
-    spec.additive = true;
-    image.skin_sprite(lighting, spec);
+    }
+    for event in gameplay.events_between(time - super::super::circle::LIGHTING_MS as f64, time) {
+        if event.kind != EventKind::Judgement
+            || event.node_id.is_some()
+            || !matches!(
+                event.result,
+                HitResult::Meh | HitResult::Ok | HitResult::Great
+            )
+        {
+            continue;
+        }
+        let Some(object) = prepared.objects.get(event.object_id) else {
+            continue;
+        };
+        let [x, y] = judgement_position(object, event.sample_time, false);
+        let center = to_frame_point(f64::from(x), f64::from(y), &context.frame_layout);
+        target.lighting(event.object_id, center, time - event.time);
+    }
 }
 
 #[cfg(test)]

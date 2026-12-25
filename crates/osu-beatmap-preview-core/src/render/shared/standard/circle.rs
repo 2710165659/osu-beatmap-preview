@@ -5,8 +5,8 @@ use crate::render::canvas::Img;
 use crate::render::cpu::modes::standard::{
     alpha,
     constants::ARGON_BORDER_RATIO,
-    context::{RenderContext, RenderSettings},
-    slider::alpha_to_byte,
+    context::{stacked_position, to_frame_point, RenderContext, RenderSettings},
+    slider::{alpha_to_byte, SliderRenderData},
 };
 use crate::render::shared::draw::OverlayCanvas;
 use crate::render::skin::centered;
@@ -17,7 +17,7 @@ pub(crate) const CIRCLE_BASE_DIAMETER: f32 = 128.0;
 const ARGON_MS: i64 = 800;
 const SHORT_MS: i64 = 60;
 const LEGACY_MS: i64 = 240;
-const LIGHTING_MS: i64 = 1400;
+pub(crate) const LIGHTING_MS: i64 = 1400;
 
 pub(crate) fn circle_scale(context: &RenderContext) -> f32 {
     context.frame_circle_diameter as f32 / CIRCLE_BASE_DIAMETER
@@ -39,6 +39,8 @@ impl RenderSettings {
     pub(crate) fn head_lifetime(&self, slider: bool, skin: Option<&Skin>) -> i64 {
         if self.hit_lighting && !slider && skin.is_some_and(|s| s.standard.lighting.is_some()) {
             LIGHTING_MS
+        } else if self.hit_lighting && circle_base(skin, slider).is_none() {
+            ARGON_MS
         } else if !self.hit_animations {
             SHORT_MS
         } else if circle_base(skin, slider).is_some() {
@@ -148,6 +150,63 @@ pub(crate) enum DefaultLayer {
     Number { scale: f32 },
 }
 
+// Legacy 闪光属于判定层。先画完所有闪光，避免较早的判定盖住正在接近的物件。
+pub(crate) fn draw_preview_lighting(
+    canvas: &mut impl OverlayCanvas,
+    context: &RenderContext,
+    skin: Option<&Skin>,
+    visible: &[usize],
+    time: i64,
+    mut slider_data: impl FnMut(usize) -> Arc<SliderRenderData>,
+) {
+    if !context.settings.hit_lighting || skin.is_none_or(|s| s.standard.lighting.is_none()) {
+        return;
+    }
+    for &id in visible {
+        let object = &context.hit_objects[id];
+        let age = time - object.end_time;
+        if !(0..LIGHTING_MS).contains(&age) {
+            continue;
+        }
+        let center = if object.hit_type & 8 != 0 {
+            to_frame_point(256.0, 192.0, &context.frame_layout)
+        } else if object.hit_type & 2 != 0 && object.slider_repeats % 2 != 0 {
+            let data = slider_data(id);
+            data.timing_path
+                .points
+                .last()
+                .copied()
+                .unwrap_or(data.head_center)
+        } else {
+            let (x, y) = stacked_position(object, &context.settings);
+            to_frame_point(x, y, &context.frame_layout)
+        };
+        draw_lighting(canvas, context, skin, id, center, age as f64);
+    }
+}
+
+pub(crate) fn draw_lighting(
+    canvas: &mut impl OverlayCanvas,
+    context: &RenderContext,
+    skin: Option<&Skin>,
+    id: usize,
+    center: (f64, f64),
+    age: f64,
+) {
+    let Some(light) = skin.and_then(|s| s.standard.lighting.as_ref()) else {
+        return;
+    };
+    let alpha = progress(age, 200.0) * (1.0 - progress(age - 400.0, 1000.0));
+    let size = circle_scale(context) * (1.2 - 0.4 * fade_out(age, 600) as f32);
+    let mut spec = centered([center.0 as f32, center.1 as f32], scaled_size(light, size));
+    spec.color = rgba(
+        context.combo_info[id].color_for_skin(skin),
+        alpha_to_byte(alpha),
+    );
+    spec.additive = true;
+    canvas.skin_sprite(light, spec);
+}
+
 pub(crate) fn draw<C: OverlayCanvas>(
     canvas: &mut C,
     context: &RenderContext,
@@ -168,20 +227,27 @@ pub(crate) fn draw<C: OverlayCanvas>(
     let settings = &context.settings;
     let base = circle_base(skin, slider);
     let layers = if let Some(age) = state.hit_age {
-        if settings.hit_lighting && !slider {
-            if let Some(light) = skin.and_then(|s| s.standard.lighting.as_ref()) {
-                let alpha = progress(age, 200.0) * (1.0 - progress(age - 400.0, 1000.0));
-                let size = scale * (1.2 - 0.4 * fade_out(age, 600) as f32);
-                let mut spec = centered(point, scaled_size(light, size));
-                spec.color = rgba(color, alpha_to_byte(alpha * state.opacity));
-                spec.additive = true;
-                canvas.skin_sprite(light, spec);
-            }
-        }
         Layers::hit(age, settings, base.and(skin).map(|s| s.config.version))
     } else {
         Layers::still(1.0)
     };
+    if !settings.hit_animations
+        && settings.hit_lighting
+        && base.is_none()
+        && skin.is_none_or(|s| s.standard.lighting.is_none())
+    {
+        if let Some(age) = state.hit_age {
+            draw_argon_glow(
+                canvas,
+                center,
+                context.frame_circle_diameter as f64,
+                color,
+                state.opacity * fade_out(age, ARGON_MS),
+                age,
+                true,
+            );
+        }
+    }
     let opacity = layers.opacity * state.opacity;
     let alpha = alpha_to_byte(opacity);
     if alpha == 0 {
@@ -298,13 +364,8 @@ fn draw_argon_fill(
         let colors = circle
             .outer
             .map(|c| rgba(tint_white(c, progress(elapsed, 80.0)), outer));
-        // 内层淡出后，白色高光只覆盖外环，避免与连击色光晕叠加后圆心过曝。
-        canvas.gradient_ring(
-            center,
-            circle.outer_radius * scale,
-            circle.inner_radius * scale,
-            colors,
-        );
+        // Argon 的外渐变是实心圆。内渐变和暗色填充独立退去后，圆心也应显露高光。
+        canvas.gradient_ring(center, circle.outer_radius * scale, 0.0, colors);
     }
     if fill > 0 {
         canvas.gradient_ring(
@@ -322,7 +383,7 @@ fn draw_argon_fill(
     }
 }
 
-fn draw_argon_flash(
+fn draw_argon_glow(
     canvas: &mut impl OverlayCanvas,
     center: (f64, f64),
     diameter: f64,
@@ -350,6 +411,18 @@ fn draw_argon_flash(
         spec.additive = true;
         canvas.skin_sprite(mask, spec);
     }
+}
+
+fn draw_argon_flash(
+    canvas: &mut impl OverlayCanvas,
+    center: (f64, f64),
+    diameter: f64,
+    color: [u8; 3],
+    opacity: f64,
+    age: f64,
+    lighting: bool,
+) {
+    draw_argon_glow(canvas, center, diameter, color, opacity, age, lighting);
     let border = diameter * ARGON_BORDER_RATIO;
     let radius = (diameter + (border - diameter * 0.2) * out_elastic_half(age)) / 2.0;
     let t = progress(age, ARGON_MS as f64);
@@ -475,14 +548,14 @@ mod tests {
     }
 
     #[test]
-    fn argon_hit_keeps_combo_color_at_the_center() {
+    fn argon_hit_exposes_the_bright_disc_then_returns_to_combo_color() {
         let mut ctx = context(OutputFormat::Mp4);
         ctx.settings.hit_animations = true;
         for lighting in [false, true] {
             ctx.settings.hit_lighting = lighting;
             for (color, dominant) in [([255, 157, 206], 0), ([64, 128, 255], 2)] {
                 ctx.combo_info[0].color = color;
-                for time in [1080, 1100, 1150] {
+                for time in [1092, 1150] {
                     let mut image = Img::new(128, 128, [0, 0, 0, 255]);
                     draw(
                         &mut image,
@@ -494,13 +567,44 @@ mod tests {
                         |_, _, _| panic!("命中 75 ms 后数字应已消失"),
                     );
                     let pixel = image.get(64, 64);
-                    assert!(
-                        pixel[dominant] > pixel[1].saturating_add(32),
-                        "连击色 {color:?}，闪光 {lighting}，时间 {time}，圆心 {pixel:?}"
-                    );
+                    if time == 1092 {
+                        assert!(pixel[..3].iter().all(|&v| v > 215), "高光峰值 {pixel:?}");
+                    } else {
+                        assert!(
+                            pixel[dominant] > pixel[1].saturating_add(32),
+                            "连击色 {color:?}，闪光 {lighting}，时间 {time}，圆心 {pixel:?}"
+                        );
+                    }
                 }
             }
         }
+    }
+
+    #[test]
+    fn argon_border_starts_shrinking_before_the_filled_gradient() {
+        let mut scene = FrameSceneBuilder::new(200, 200, 12);
+        let center = (100., 100.);
+        let color = [64, 128, 255];
+        draw_argon_fill(&mut scene, center, 116., color, 1., 12.5, false);
+        draw_argon_flash(&mut scene, center, 116., color, 1., 12.5, false);
+        let scene = scene.finish();
+        let rings = scene
+            .commands
+            .iter()
+            .filter_map(|cmd| match cmd {
+                DrawCommand::GradientRing {
+                    radius,
+                    inner_radius,
+                    ..
+                } => Some((*radius, *inner_radius)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        // 直径 116 时描边厚 4。延迟结束时，外渐变仍是半径 50 的圆盘。
+        assert_eq!(rings[0], (50., 0.));
+        let &(outer, inner) = rings.last().unwrap();
+        assert!((54.0..58.0).contains(&outer));
+        assert_eq!(outer - inner, 4.);
     }
 
     #[test]
@@ -544,6 +648,35 @@ mod tests {
     }
 
     #[test]
+    fn slider_judgement_light_follows_the_final_span_and_outlives_the_body() {
+        use crate::render::cpu::modes::standard::{
+            context::RenderCache, slider::get_slider_render_data,
+        };
+        let mut skin = Skin::default();
+        skin.standard.lighting = Some(SkinSprite::new(Arc::new(Img::new(8, 8, [255; 4])), false));
+        let mut ctx = context(OutputFormat::Gif).with_skin(Some(Arc::new(skin)));
+        ctx.settings.hit_lighting = true;
+        let end = ctx.hit_objects[1].end_time;
+        let groups = build_visible_indexes_by_snapshot(&ctx, &[end + 500, end + LIGHTING_MS + 1]);
+        assert!(groups[0].contains(&1) && !groups[1].contains(&1));
+        let mut cache = RenderCache::default();
+        let data = get_slider_render_data(&mut cache, &ctx, 1);
+        let mut canvas = FrameSceneBuilder::new(512, 512, end + 500);
+        draw_preview_lighting(
+            &mut canvas,
+            &ctx,
+            ctx.custom_skin.as_deref(),
+            &[1],
+            end + 500,
+            |_| Arc::clone(&data),
+        );
+        let (x, y) = *data.timing_path.points.last().unwrap();
+        assert_ne!(data.head_center, (x, y));
+        assert!(matches!(canvas.finish().commands.as_ref(),
+            [DrawCommand::TransformedSprite { position, additive: true, .. }] if *position == [x as f32, y as f32]));
+    }
+
+    #[test]
     fn legacy_overlay_scales_with_base_and_lighting_can_outlive_both() {
         let mut ctx = context(OutputFormat::Mp4);
         ctx.settings.hit_animations = true;
@@ -555,6 +688,7 @@ mod tests {
         skin.config.version = SkinVersion::LATEST;
         let sprites = |ctx: &RenderContext, time| {
             let mut scene = FrameSceneBuilder::new(512, 512, time);
+            draw_preview_lighting(&mut scene, ctx, Some(&skin), &[0], time, |_| unreachable!());
             draw(
                 &mut scene,
                 ctx,
@@ -586,6 +720,10 @@ mod tests {
         );
         assert!(sprites(&ctx, 1240).is_empty());
         ctx.settings.hit_lighting = true;
+        let overlap = sprites(&ctx, 1120);
+        assert!(overlap[0].2);
+        assert_eq!(&overlap[1..], &half);
+        ctx.settings.hit_animations = false;
         let light = sprites(&ctx, 1400);
         assert_eq!(light.len(), 1);
         assert!(light[0].2 && light[0].1 == 255);
