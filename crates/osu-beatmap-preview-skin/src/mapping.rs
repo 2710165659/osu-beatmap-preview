@@ -28,7 +28,14 @@ pub(crate) fn map_skin(
                 loader,
                 &skin.config,
                 target.has_spinner || usage == SkinUsage::Full,
-            )
+            );
+            if !usage.feedback()
+                && (skin.standard.spinner_background.is_some()
+                    || skin.standard.spinner_top.is_some())
+            {
+                skin.common.score_digits.digits =
+                    load_digits(loader, &skin.config.fonts.score_prefix, "score");
+            }
         }
         GameMode::Taiko => skin.taiko = map_taiko(loader, &skin.common, usage),
         GameMode::Catch => skin.catch = map_catch(loader, usage),
@@ -129,7 +136,9 @@ fn map_standard(
         slider_follow_circle: loader.animation("sliderfollowcircle"),
         reverse_arrow: loader.sprite("reversearrow"),
         slider_score_point: loader.sprite("sliderscorepoint"),
-        follow_point: loader.animation("followpoint"),
+        follow_point: loader
+            .animation("followpoint")
+            .map(|anim| limit_follow_point(anim, config.general.animation_framerate)),
         hit_circle,
         hit_circle_overlay,
         ..Default::default()
@@ -150,6 +159,38 @@ fn map_standard(
         assets.spinner_glow = loader.sprite("spinner-glow");
     }
     assets
+}
+
+// lazer 在旋转前按逻辑尺寸居中裁剪每一帧，屏幕轴对齐的裁剪框无法随图像转动。
+fn limit_follow_point(animation: SkinAnimation, fps: Option<f64>) -> SkinAnimation {
+    if animation.frames().iter().all(|frame| {
+        let [w, h] = frame.logical_size();
+        w <= 128.0 && h <= 64.0
+    }) {
+        return animation;
+    }
+    let frames = animation
+        .frames()
+        .iter()
+        .map(|frame| {
+            let image = &frame.image;
+            let limit = if frame.is_2x { 256 } else { 128 };
+            let w = image.w.min(limit);
+            let h = image.h.min(limit / 2);
+            if w == image.w && h == image.h {
+                return frame.clone();
+            }
+            let x = (image.w - w) / 2;
+            let y = (image.h - h) / 2;
+            let mut sprite = SkinSprite::new(
+                std::sync::Arc::new(image.crop(x, y, x + w, y + h)),
+                frame.is_2x,
+            );
+            sprite.origin = frame.origin;
+            sprite
+        })
+        .collect();
+    SkinAnimation::new(frames, fps)
 }
 
 fn map_taiko(

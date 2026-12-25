@@ -1,5 +1,7 @@
 //! 皮肤贴图的场景变换和提交前裁剪。
 
+pub(crate) mod digits;
+
 use super::canvas::Img;
 use super::scene::{SceneRect, SpriteSpec};
 use crate::skin::SkinSprite;

@@ -27,7 +27,7 @@ pub struct FollowPoint {
     pub rotation: f64,
     pub fade_in_time: f64,
     pub fade_out_time: f64,
-    /// 淡入与淡出各自的时长（毫秒，等于 `end.TimeFadeIn`）。
+    /// 淡入与淡出各自的时长（毫秒）。
     pub fade_duration: f64,
 }
 
@@ -61,7 +61,7 @@ pub fn build_follow_points(
         let distance = offset_x.hypot(offset_y) as i64;
         let start_time = start.end_time as f64;
         let duration = end.start_time as f64 - start_time;
-        let fade_duration = follow_fade_duration(settings);
+        let fade_duration = FOLLOW_POINT_FADE_IN_MS;
         let preempt = follow_preempt(settings);
         let rotation = offset_y.atan2(offset_x).to_degrees();
 
@@ -91,22 +91,9 @@ pub fn build_follow_points(
 
 /// 跟随点的淡出提前量：`PREEMPT * min(1, TimePreempt / PREEMPT_MIN)`。
 ///
-/// AR>10（含 mod）时 preempt 会低于 450ms，这里与 lazer 一样把跟随点动画整体
-/// 按同一比例缩短，而不是沿用 800/400 的固定值。
+/// AR>10 时仅缩短提前量，淡入、移动和淡出仍各用 400ms。
 fn follow_preempt(settings: &RenderSettings) -> f64 {
-    FOLLOW_POINT_PREEMPT_MS * follow_speed_ratio(settings)
-}
-
-/// 跟随点的淡入与淡出时长：`TimeFadeIn = 400 * min(1, TimePreempt / PREEMPT_MIN)`。
-///
-/// 注意不能用 [`RenderSettings::fade_in_ms`]：那个值在 Hidden 下会改成
-/// `preempt * 0.4`，而跟随点不受 Hidden 影响，始终使用物件自己的 `TimeFadeIn`。
-fn follow_fade_duration(settings: &RenderSettings) -> f64 {
-    FOLLOW_POINT_FADE_IN_MS * follow_speed_ratio(settings)
-}
-
-fn follow_speed_ratio(settings: &RenderSettings) -> f64 {
-    (settings.preempt_ms as f64 / FOLLOW_POINT_PREEMPT_MIN_MS).min(1.0)
+    FOLLOW_POINT_PREEMPT_MS * (settings.preempt_ms as f64 / FOLLOW_POINT_PREEMPT_MIN_MS).min(1.0)
 }
 
 /// 计算某一时刻跟随点的 `(透明度, 位置进度)`。
@@ -115,9 +102,8 @@ fn follow_speed_ratio(settings: &RenderSettings) -> f64 {
 /// `MoveTo`/`ScaleTo` 使用的 `Easing.Out`（二次缓出），用于插值位置与整体缩放。
 /// 生命周期之外返回 `(0, 0)`。
 pub fn follow_point_state(point: &FollowPoint, time: i64) -> (f64, f64) {
-    // 极端 Difficulty Adjust 的 AR 会把 preempt 推到 0 或负值，淡入淡出时长随之
-    // 失去意义；直接视为不显示，避免用非正时长做除法产生 NaN。
-    if point.fade_duration <= 0.0 {
+    // 极端 Difficulty Adjust 可让淡出早于淡入，此时不绘制。
+    if point.fade_duration <= 0.0 || point.fade_out_time <= point.fade_in_time {
         return (0.0, 0.0);
     }
     let now = time as f64;
@@ -131,13 +117,9 @@ pub fn follow_point_state(point: &FollowPoint, time: i64) -> (f64, f64) {
     } else {
         1.0
     };
-    let alpha = if now < fade_in_end {
-        (now - point.fade_in_time) / point.fade_duration
-    } else if now < point.fade_out_time {
-        1.0
-    } else {
-        1.0 - (now - point.fade_out_time) / point.fade_duration
-    };
+    // 提前量不足 400ms 时，从当时已经达到的透明度开始淡出。
+    let peak = ((now.min(point.fade_out_time) - point.fade_in_time) / point.fade_duration).min(1.0);
+    let alpha = peak * (1.0 - (now - point.fade_out_time).max(0.0) / point.fade_duration);
     (alpha.clamp(0.0, 1.0), progress)
 }
 
@@ -152,10 +134,18 @@ pub fn follow_point_position(point: &FollowPoint, progress: f64) -> (f64, f64) {
 /// 跟随点图标的像素高度。
 ///
 /// 图标外框是 8 个 playfield 单位，整体缩放为
-/// `物件缩放 * (1.5 → 1)`（`ScaleTo(end.Scale, end.TimeFadeIn, Easing.Out)`）。
+/// `物件缩放 * (1.5 → 1)`（`ScaleTo(end.Scale, 400, Easing.Out)`）。
 pub fn follow_point_height(settings: &RenderSettings, frame_scale: f64, progress: f64) -> f64 {
+    FOLLOW_POINT_ICON_SIZE * follow_point_scale(settings, frame_scale, progress)
+}
+
+pub(crate) fn follow_point_scale(
+    settings: &RenderSettings,
+    frame_scale: f64,
+    progress: f64,
+) -> f64 {
     let scale = FOLLOW_POINT_SCALE_START - (FOLLOW_POINT_SCALE_START - 1.0) * progress;
-    FOLLOW_POINT_ICON_SIZE * settings.object_scale * scale * frame_scale
+    settings.object_scale * scale * frame_scale
 }
 
 /// `Easing.Out`（OutQuad）缓动。
@@ -357,9 +347,9 @@ mod tests {
         assert!((first.fade_in_time - 360.0).abs() < 1e-9);
         assert!((first.fade_duration - 400.0).abs() < 1e-9);
 
-        // AR>10 时 preempt 低于 450ms，跟随点动画按同一比例整体缩短。
+        // AR>10 时 preempt 低于 450ms，只缩短提前量。
         let fast = build_follow_points(&two_circles(), &settings(300));
-        assert!((fast[0].fade_duration - 400.0 * 300.0 / 450.0).abs() < 1e-9);
+        assert!((fast[0].fade_duration - 400.0).abs() < 1e-9);
         assert!((follow_preempt(&settings(300)) - 800.0 * 300.0 / 450.0).abs() < 1e-9);
     }
 

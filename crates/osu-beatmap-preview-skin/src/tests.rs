@@ -258,3 +258,36 @@ fn switching_archive_layers_reuses_the_same_user_entries() {
         assert_eq!(loaded.skin.standard.hit_circle.is_some(), enabled);
     }
 }
+
+#[test]
+fn standard_preview_crops_hd_follow_frames_and_loads_spinner_digits() {
+    let mut source = textures(&[
+        "followpoint-0@2x",
+        "spinner-background",
+        "spinner-top",
+        "score-4",
+    ]);
+    let mut frame = RgbaImage::new(300, 160);
+    frame.put_pixel(22, 16, image::Rgba([255; 4]));
+    let mut encoded = Cursor::new(Vec::new());
+    frame.write_to(&mut encoded, ImageFormat::Png).unwrap();
+    source
+        .insert("followpoint-1@2x.png", encoded.into_inner())
+        .unwrap();
+    let skin = STANDARD
+        .load(
+            Some(&mut source),
+            None,
+            None,
+            SkinUsage::Preview { show_player: false },
+        )
+        .skin;
+    let animation = skin.standard.follow_point.unwrap();
+    let [first, second] = animation.frames() else {
+        panic!("透明帧必须保留")
+    };
+    assert_eq!(first.logical_size(), [2.0, 1.0]);
+    assert_eq!(second.logical_size(), [128.0, 64.0]);
+    assert_eq!(&second.image.data[..4], &[255; 4]);
+    assert!(skin.common.score_digits.digits[4].is_some());
+}

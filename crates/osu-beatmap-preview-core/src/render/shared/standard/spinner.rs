@@ -7,7 +7,8 @@ use crate::render::scene::SceneRect;
 use crate::render::shared::draw::OverlayCanvas;
 use crate::render::shared::standard::circle::scaled_size;
 use crate::render::skin::centered;
-use crate::skin::Skin;
+use crate::render::skin::digits::{draw_digits, TextAlign};
+use crate::skin::{Skin, SkinOrigin, SkinSprite};
 use std::f64::consts::TAU;
 
 pub(crate) fn difficulty(od: f64, low: f64, mid: f64, high: f64) -> f64 {
@@ -98,34 +99,28 @@ pub(crate) fn draw_spinner_skin(
     replay: Option<(f64, f64, f64)>,
 ) -> bool {
     let std = &skin.standard;
-    let has_v2 = std.spinner_top.is_some()
-        || std.spinner_bottom.is_some()
-        || std.spinner_middle.is_some()
-        || std.spinner_middle2.is_some();
-    let has_v1 = std.spinner_circle.is_some() || std.spinner_background.is_some();
-    let use_v2 = has_v2 && (skin.config.version.is_v2() || !has_v1);
-    if !use_v2 && !has_v1 {
+    // Legacy 先检查背景是否存在，透明占位图同样会选择旧式转盘。
+    let old_style = std.spinner_background.is_some();
+    if !old_style && std.spinner_top.is_none() {
         return false;
     }
 
-    let Some(state) = state(context, object, time, replay) else {
+    let Some(mut state) = state(context, object, time, replay) else {
         return true;
     };
-    let (cx, cy) = to_frame_point(256.0, 192.0, &context.frame_layout);
-    let center = [cx as f32, cy as f32];
-    let scale = context.frame_layout.frame_height as f32 / 480.0;
-    let alpha_byte = alpha_to_byte(state.alpha);
-    let blink = if !skin.config.general.spinner_no_blink && state.progress >= 0.9 {
-        let phase = ((state.elapsed.max(0.0) / 50.0).floor() as i64) & 1;
-        if phase == 0 {
-            1.0
-        } else {
-            0.45
+    let fade = context.settings.fade_in_ms.max(1.0);
+    if state.elapsed < 0.0 {
+        state.alpha = (1.0 + state.elapsed / fade).clamp(0.0, 1.0);
+        if state.alpha == 0.0 {
+            return true;
         }
-    } else {
-        1.0
+    }
+    let (cx, cy) = to_frame_point(256.0, 192.0, &context.frame_layout);
+    let layout = LegacyLayout {
+        center: [cx as f32, cy as f32],
+        unit: context.frame_layout.scale as f32,
+        alpha: state.alpha,
     };
-
     if skin.config.general.spinner_fade_playfield {
         scene.fill_rect_size(
             0,
@@ -135,187 +130,249 @@ pub(crate) fn draw_spinner_skin(
             [0, 0, 0, alpha_to_byte(state.alpha * 0.5)],
         );
     }
-
-    if use_v2 {
-        draw_spinner_v2(
-            scene,
-            std,
-            center,
-            scale,
-            state.rotation as f32,
-            state.progress,
-            state.alpha,
-            blink,
-        );
+    if old_style {
+        layout.old_style(scene, skin, &state, time);
     } else {
-        draw_spinner_v1(
-            scene,
-            skin,
-            center,
-            scale,
-            state.rotation as f32,
-            state.progress,
-            state.alpha,
-            blink,
-        );
+        layout.new_style(scene, skin, &state);
     }
-
-    if let Some(approach) = std.spinner_approach_circle.as_ref() {
-        let ratio = (1.0 - (state.elapsed / state.duration).clamp(0.0, 1.0)) as f32;
-        if ratio > 0.0 {
-            let tint = skin
-                .config
-                .colours
-                .spinner_approach_circle
-                .unwrap_or([255, 255, 255, 255]);
-            let mut spec = centered(center, scaled_size(approach, scale * ratio));
-            spec.color = [tint[0], tint[1], tint[2], alpha_byte];
+    if let Some(approach) = &std.spinner_approach_circle {
+        if old_style
+            || std
+                .spinner_top
+                .as_ref()
+                .is_some_and(|s| s.origin != SkinOrigin::Classic)
+        {
+            let ratio = (state.elapsed / state.duration).clamp(0.0, 1.0) as f32;
+            let mut spec = layout.sprite(approach, 248.0, 1.86 - 1.76 * ratio);
+            if let Some(tint) = skin.config.colours.spinner_approach_circle {
+                spec.color[..3].copy_from_slice(&tint[..3]);
+            }
             scene.skin_sprite(approach, spec);
         }
     }
-
-    if let Some(spin) = std.spinner_spin.as_ref() {
-        let spin_alpha = if state.elapsed < 0.0 {
-            state.alpha
-        } else {
-            state.alpha * (1.0 - (state.elapsed / 400.0).clamp(0.0, 1.0))
-        };
-        if spin_alpha > 0.0 {
-            let mut spec = centered(
-                [center[0], center[1] + 95.0 * scale],
-                scaled_size(spin, scale),
-            );
-            spec.color = [255, 255, 255, alpha_to_byte(spin_alpha)];
-            scene.skin_sprite(spin, spec);
-        }
-    }
-
-    if state.complete {
-        if let Some(clear) = std.spinner_clear.as_ref() {
-            let mut spec = centered(
-                [center[0], center[1] - 95.0 * scale],
-                scaled_size(clear, scale),
-            );
-            spec.color = [255, 255, 255, alpha_byte];
-            scene.skin_sprite(clear, spec);
-        }
-    }
-
-    if state.elapsed >= 0.0 {
-        if let Some(rpm) = std.spinner_rpm.as_ref() {
-            let mut spec = centered(
-                [
-                    center[0],
-                    context.frame_layout.frame_height as f32 - 28.0 * scale,
-                ],
-                scaled_size(rpm, scale),
-            );
-            spec.color = [255, 255, 255, alpha_byte];
-            scene.skin_sprite(rpm, spec);
-        }
-    }
-
+    layout.indicators(scene, skin, context, &state, replay.map(|r| r.2));
     true
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_spinner_v2(
-    scene: &mut impl OverlayCanvas,
-    std: &crate::skin::StandardSkinAssets,
+// LegacySpinner 的 640×480 窗口坐标中盘心在 (320, 248)，素材使用 0.625 倍逻辑像素。
+const SPRITE_SCALE: f32 = 0.625;
+struct LegacyLayout {
     center: [f32; 2],
-    scale: f32,
-    rotation: f32,
-    progress: f64,
+    unit: f32,
     alpha: f64,
-    blink: f64,
-) {
-    let alpha_byte = alpha_to_byte(alpha);
-    if let Some(glow) = std.spinner_glow.as_ref() {
-        let glow_alpha = alpha_to_byte(alpha * progress * blink);
-        if glow_alpha > 0 {
-            let mut spec = centered(
-                center,
-                scaled_size(glow, scale * (0.8 + 0.2 * progress as f32)),
-            );
-            spec.color = [3, 151, 255, glow_alpha];
+}
+
+fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(2)
+}
+
+impl LegacyLayout {
+    fn position(&self, x: f32, y: f32) -> [f32; 2] {
+        [
+            self.center[0] + x * self.unit,
+            self.center[1] + (y - 248.0) * self.unit,
+        ]
+    }
+
+    fn sprite(&self, sprite: &SkinSprite, y: f32, scale: f32) -> crate::render::scene::SpriteSpec {
+        let mut spec = centered(
+            self.position(0.0, y),
+            scaled_size(sprite, self.unit * SPRITE_SCALE * scale),
+        );
+        spec.color[3] = alpha_to_byte(self.alpha);
+        spec
+    }
+
+    fn old_style(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        skin: &Skin,
+        state: &SpinnerState,
+        time: i64,
+    ) {
+        let std = &skin.standard;
+        if let Some(bg) = &std.spinner_background {
+            let mut spec = self.sprite(bg, 248.0, 1.0);
+            let tint = skin
+                .config
+                .colours
+                .spinner_background
+                .unwrap_or([100, 100, 100, 255]);
+            spec.color[..3].copy_from_slice(&tint[..3]);
+            scene.skin_sprite(bg, spec);
+        }
+        if let Some(circle) = &std.spinner_circle {
+            let mut spec = self.sprite(circle, 248.0, 1.0);
+            spec.rotation = state.rotation as f32;
+            scene.skin_sprite(circle, spec);
+        }
+        if let Some(metre) = &std.spinner_metre {
+            let bars = metre_bars(state.progress, !skin.config.general.spinner_no_blink, time);
+            let mut spec = self.sprite(metre, 29.0, 1.0);
+            spec.origin = [0.0; 2];
+            spec.position = self.position(-320.0, 29.0);
+            // 遮罩以固定的 692 逻辑像素为基准，底部超过标尺的部分始终可见。
+            let offset = (1.0 - bars as f32 / 10.0) * 692.0 * SPRITE_SCALE * self.unit;
+            let clip = SceneRect {
+                x: spec.position[0],
+                y: spec.position[1] + offset,
+                width: spec.size[0],
+                height: spec.size[1] - offset,
+            };
+            if clip.height > 0.0 {
+                scene.skin_sprite_clipped(metre, spec, clip);
+            }
+        }
+    }
+
+    fn new_style(&self, scene: &mut impl OverlayCanvas, skin: &Skin, state: &SpinnerState) {
+        let std = &skin.standard;
+        let scale = 0.8 + 0.2 * ease_out(state.progress) as f32;
+        if let Some(glow) = &std.spinner_glow {
+            let mut spec = self.sprite(glow, 248.0, scale);
+            spec.color = [3, 151, 255, alpha_to_byte(self.alpha * state.progress)];
             spec.additive = true;
             scene.skin_sprite(glow, spec);
         }
+        let rotation = state.rotation as f32;
+        let top = if std.spinner_middle2.is_some() {
+            rotation * 0.5
+        } else {
+            rotation
+        };
+        for (sprite, angle) in [
+            (&std.spinner_bottom, top / 3.0),
+            (&std.spinner_top, top),
+            (&std.spinner_middle2, rotation),
+        ] {
+            if let Some(sprite) = sprite {
+                let mut spec = self.sprite(sprite, 248.0, scale);
+                spec.rotation = angle;
+                scene.skin_sprite(sprite, spec);
+            }
+        }
+        if let Some(middle) = &std.spinner_middle {
+            let mut spec = self.sprite(middle, 248.0, scale);
+            let gb = alpha_to_byte(1.0 - (state.elapsed / state.duration).clamp(0.0, 1.0));
+            spec.color[1..3].fill(gb);
+            scene.skin_sprite(middle, spec);
+        }
     }
-    if let Some(bottom) = std.spinner_bottom.as_ref() {
-        let mut spec = centered(center, scaled_size(bottom, scale));
-        spec.rotation = rotation * 0.5;
-        spec.color = [255, 255, 255, alpha_byte];
-        scene.skin_sprite(bottom, spec);
-    }
-    if let Some(top) = std.spinner_top.as_ref() {
-        let mut spec = centered(center, scaled_size(top, scale));
-        spec.rotation = rotation;
-        spec.color = [255, 255, 255, alpha_byte];
-        scene.skin_sprite(top, spec);
-    }
-    if let Some(middle2) = std.spinner_middle2.as_ref() {
-        let mut spec = centered(center, scaled_size(middle2, scale));
-        spec.rotation = rotation;
-        spec.color = [255, 255, 255, alpha_byte];
-        scene.skin_sprite(middle2, spec);
-    }
-    if let Some(middle) = std.spinner_middle.as_ref() {
-        let gb = (255.0 * (1.0 - progress)).round() as u8;
-        let mut spec = centered(center, scaled_size(middle, scale));
-        spec.color = [255, gb, gb, alpha_byte];
-        scene.skin_sprite(middle, spec);
+
+    fn indicators(
+        &self,
+        scene: &mut impl OverlayCanvas,
+        skin: &Skin,
+        context: &RenderContext,
+        state: &SpinnerState,
+        replay_rpm: Option<f64>,
+    ) {
+        let std = &skin.standard;
+        let fade = context.settings.fade_in_ms.max(1.0);
+        let remaining = state.duration - state.elapsed;
+        let turns = state.spins;
+        // 支持跳转取帧，按已转圈数与经过时间估计跨过整圈的时刻。
+        let elapsed = state.elapsed.clamp(0.0, state.duration);
+        let ms_per_turn = if turns > 0.0 { elapsed / turns } else { 0.0 };
+        let age = |turn: f64| state.elapsed - turn * ms_per_turn;
+        let digits = |scene: &mut _, value: u32, position, align, scale, opacity| {
+            draw_digits(
+                scene,
+                &skin.common.score_digits,
+                &value.to_string(),
+                skin.config.fonts.score_overlap,
+                position,
+                align,
+                self.unit * scale,
+                [255, 255, 255, alpha_to_byte(self.alpha * opacity)],
+            );
+        };
+        let maximum = max_bonus_spins(context.spinner_od, state.duration, state.required);
+        let bonus = (turns.floor() - state.required - 2.0).clamp(0.0, maximum);
+        if bonus > 0.0 {
+            let age = age(state.required + 2.0 + bonus);
+            let (scale, opacity) = if bonus >= maximum {
+                (
+                    1.4 + 0.4 * ease_out(age / 1000.0),
+                    1.0 - ease_out(age / 500.0),
+                )
+            } else {
+                let t = ease_out(age / 800.0);
+                (f64::from(SPRITE_SCALE) * (2.0 - 0.72 * t), 1.0 - t)
+            };
+            digits(
+                scene,
+                (bonus * 100.0) as u32,
+                self.position(0.0, 328.0),
+                TextAlign::Center,
+                scale as f32,
+                opacity,
+            );
+        }
+
+        let offset = 50.0 * (1.0 - ease_out(1.0 + state.elapsed / fade)) as f32;
+        if let Some(rpm) = &std.spinner_rpm {
+            let mut spec = self.sprite(rpm, 445.0, 1.0);
+            spec.origin = [0.0; 2];
+            spec.position = self.position(-87.0, 445.0 + offset);
+            scene.skin_sprite(rpm, spec);
+        }
+        let rpm = replay_rpm.unwrap_or_else(|| {
+            if ms_per_turn > 0.0 {
+                60000.0 / ms_per_turn
+            } else {
+                0.0
+            }
+        });
+        digits(
+            scene,
+            rpm as u32,
+            self.position(80.0, 448.0 + offset),
+            TextAlign::TopRight,
+            SPRITE_SCALE * 0.9,
+            1.0,
+        );
+
+        if let Some(spin) = &std.spinner_spin {
+            let fade_in = (1.0 + state.elapsed * 2.0 / fade).clamp(0.0, 1.0);
+            let mut opacity = (remaining / state.duration.min(400.0)).clamp(0.0, 1.0);
+            if turns >= 1.0 {
+                opacity = opacity.min((1.0 - age(1.0) / 300.0).max(0.0));
+            }
+            let mut spec = self.sprite(spin, 364.0, 1.0);
+            spec.color[3] = alpha_to_byte(self.alpha * fade_in * opacity);
+            scene.skin_sprite(spin, spec);
+        }
+
+        if let Some(clear) = &std.spinner_clear {
+            if state.complete && state.elapsed >= 0.0 && remaining > 0.0 {
+                let age = age(state.required).max(400.0 - remaining);
+                let scale = if age < 240.0 {
+                    2.0 - 1.2 * ease_out(age / 240.0)
+                } else {
+                    0.8 + 0.2 * ((age - 240.0) / 160.0).min(1.0)
+                };
+                let mut spec = self.sprite(clear, 144.0, scale as f32);
+                spec.color[3] =
+                    alpha_to_byte(self.alpha * ease_out(age / 400.0) * (remaining / 50.0).min(1.0));
+                scene.skin_sprite(clear, spec);
+            }
+        }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_spinner_v1(
-    scene: &mut impl OverlayCanvas,
-    skin: &Skin,
-    center: [f32; 2],
-    scale: f32,
-    rotation: f32,
-    progress: f64,
-    alpha: f64,
-    blink: f64,
-) {
-    let std = &skin.standard;
-    let alpha_byte = alpha_to_byte(alpha);
-    if let Some(bg) = std.spinner_background.as_ref() {
-        let tint = skin
-            .config
-            .colours
-            .spinner_background
-            .unwrap_or([255, 255, 255, 255]);
-        let mut spec = centered(center, scaled_size(bg, scale));
-        spec.color = [tint[0], tint[1], tint[2], alpha_byte];
-        scene.skin_sprite(bg, spec);
+pub(crate) fn max_bonus_spins(od: f64, duration: f64, required: f64) -> f64 {
+    ((difficulty(od, 250.0, 380.0, 430.0) / 60000.0 * duration + 0.0001).floor() - required - 2.0)
+        .max(0.0)
+}
+
+fn metre_bars(progress: f64, blink: bool, time: i64) -> u32 {
+    let percent = (progress * 100.0) as u32;
+    if !blink {
+        return percent / 10;
     }
-    if let Some(circle) = std.spinner_circle.as_ref() {
-        let mut spec = centered(center, scaled_size(circle, scale));
-        spec.rotation = rotation;
-        spec.color = [255, 255, 255, alpha_byte];
-        scene.skin_sprite(circle, spec);
-    }
-    if let Some(metre) = std.spinner_metre.as_ref() {
-        let size = scaled_size(metre, scale);
-        let visible_h = size[1] * progress as f32;
-        if visible_h > 0.0 {
-            let top = center[1] - size[1] * 0.5;
-            let clip = SceneRect {
-                x: center[0] - size[0] * 0.5,
-                y: top + (size[1] - visible_h),
-                width: size[0],
-                height: visible_h,
-            };
-            let mut spec = centered(center, size);
-            spec.color = [255, 255, 255, alpha_to_byte(alpha * blink)];
-            scene.skin_sprite_clipped(metre, spec, clip);
-        }
-    }
-    if let Some(osu) = std.spinner_osu.as_ref() {
-        let mut spec = centered(center, scaled_size(osu, scale));
-        spec.color = [255, 255, 255, alpha_byte];
-        scene.skin_sprite(osu, spec);
-    }
+    // 用谱面时间生成可复现的闪烁，避免导出和跳转到同一帧时改变刻度。
+    let percent = percent.min(99);
+    let sample = (time as u32).wrapping_mul(2_654_435_761) >> 16;
+    percent / 10 + u32::from(sample % 10 < percent % 10)
 }

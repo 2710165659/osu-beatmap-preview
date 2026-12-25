@@ -7,7 +7,7 @@ use crate::render::canvas::{Img, Rgba};
 use crate::render::scene::{FrameSceneBuilder, SceneRect};
 use crate::render::shared::standard::skin as std_skin;
 pub use crate::render::shared::standard::spinner::autoplay_rotation;
-use crate::render::shared::standard::spinner::{difficulty, state, SpinnerState};
+use crate::render::shared::standard::spinner::{max_bonus_spins, state, SpinnerState};
 use crate::render::text::{render_text_sprite, scaled_bitmap_font_height};
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -159,12 +159,7 @@ fn pieces(
             1.0,
             white,
         ));
-        let maximum = ((difficulty(context.spinner_od, 250.0, 380.0, 430.0) / 60000.0 * duration
-            + 0.0001)
-            .floor()
-            - required
-            - 2.0)
-            .max(0.0);
+        let maximum = max_bonus_spins(context.spinner_od, duration, required);
         let bonus = (spins.floor() - required - 2.0).clamp(0.0, maximum);
         if bonus > 0.0 {
             let max = bonus >= maximum;
