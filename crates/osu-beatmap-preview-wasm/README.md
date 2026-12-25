@@ -75,6 +75,8 @@ Web 页面构建必须在 WASM 生成后执行，才能将 `public/pkg/` 复制�
 | `beatmapHitsound` | 优先使用谱面自带音效，默认 true，影响创建时的样本装载 |
 | `storyboard` | 初始故事板开关，默认 false |
 | `showCursor` | 普通 Standard 预览的自动光标，默认 false |
+| `hitLighting`、`hitAnimations` | Standard 的击打闪光与击打动画，各自默认 false |
+| `showHitFlash` | Mania 的击打闪光，默认 true |
 | `showCatcher` | 普通 Catch 预览的自动接盘，默认 false |
 
 WASM 会话的背景视频和故事板默认关闭，Web 页面自行启用。音乐、背景和样本在创建阶段解码，背景视频按需解码；大包会增加初始化时间和内存占用。
@@ -182,6 +184,8 @@ const state = session.replayState();
 | --- | --- |
 | `set_mods(mods)` | 普通预览热切换 Mod，重建相关资源；回放拒绝调用 |
 | `setShowCursor(bool)` | 切换普通 Standard 预览的自动光标，保持播放位置与音频不变；回放不支持 |
+| `setStandardHitEffects(lighting, animations)` | 分别设置普通 Standard 预览的击打闪光与击打动画，两个参数均为布尔值 |
+| `setShowHitFlash(bool)` | 切换普通 Mania 预览的击打闪光 |
 | `setShowCatcher(bool)` | 切换普通 Catch 预览的自动接盘，保持播放位置与音频不变；回放不支持 |
 | `setBackgroundDim(pct)` | 背景图、视频和故事板共用的暗化，0–100，默认 70 |
 | `hasBackgroundVideo()`、`setBackgroundVideo(bool)` | 查询可用视频与切换播放 |

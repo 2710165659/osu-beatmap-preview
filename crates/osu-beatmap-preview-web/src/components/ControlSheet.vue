@@ -24,6 +24,8 @@ import {
   setDaValue,
   setFps,
   setHitsoundVolume,
+  setHitEffects,
+  setShowHitFlash,
   setResolution,
   setShowCatcher,
   setShowCursor,
@@ -169,15 +171,21 @@ function removeSkin() {
             >
               帧率显示
             </button>
-            <button
-              v-if="state.modeKey === 'standard' && !state.replayActive"
-              type="button"
+            <template v-if="state.modeKey === 'standard' && !state.replayActive">
+              <button type="button" class="rounded-md border px-2.5 py-1 text-xs transition"
+                :class="chipClass(state.showCursor)" :aria-pressed="state.showCursor"
+                @click="setShowCursor(!state.showCursor)">光标</button>
+              <button type="button" class="rounded-md border px-2.5 py-1 text-xs transition"
+                :class="chipClass(state.hitLighting)" :aria-pressed="state.hitLighting"
+                @click="setHitEffects(!state.hitLighting, state.hitAnimations)">击打闪光</button>
+              <button type="button" class="rounded-md border px-2.5 py-1 text-xs transition"
+                :class="chipClass(state.hitAnimations)" :aria-pressed="state.hitAnimations"
+                @click="setHitEffects(state.hitLighting, !state.hitAnimations)">击打动画</button>
+            </template>
+            <button v-if="state.modeKey === 'mania' && !state.replayActive" type="button"
               class="rounded-md border px-2.5 py-1 text-xs transition"
-              :class="chipClass(state.showCursor)"
-              @click="setShowCursor(!state.showCursor)"
-            >
-              光标
-            </button>
+              :class="chipClass(state.showHitFlash)" :aria-pressed="state.showHitFlash"
+              @click="setShowHitFlash(!state.showHitFlash)">击打闪光</button>
             <button
               v-if="state.modeKey === 'catch' && !state.replayActive"
               type="button"

@@ -803,6 +803,16 @@ impl RealtimeSession {
         Ok(())
     }
 
+    /// 命中动画和光效会改变可见时间窗口，切换时同步重建物件索引。
+    pub fn set_standard_hit_effects(&mut self, lighting: bool, animations: bool) -> Result<()> {
+        #[cfg(feature = "replay")]
+        if self.osr.is_some() {
+            return Err(PreviewError::new("回放不支持切换普通预览的显示效果"));
+        }
+        let style = &self.options.core_config.render.standard.mp4.style;
+        self.update_standard_display(style.SHOW_CURSOR, lighting, animations)
+    }
+
     /// 仅重建 Standard 的光标显示配置与帧源，保持播放时钟和音频不变。
     pub fn set_show_cursor(&mut self, enabled: bool) -> Result<()> {
         #[cfg(feature = "replay")]
@@ -810,11 +820,26 @@ impl RealtimeSession {
             return Err(PreviewError::new("OSR 回放光标由回放数据控制"));
         }
         let style = &self.options.core_config.render.standard.mp4.style;
-        if style.SHOW_CURSOR == enabled {
+        self.update_standard_display(enabled, style.HIT_LIGHTING, style.HIT_ANIMATIONS)
+    }
+
+    fn update_standard_display(
+        &mut self,
+        cursor: bool,
+        lighting: bool,
+        animations: bool,
+    ) -> Result<()> {
+        let style = &self.options.core_config.render.standard.mp4.style;
+        if (style.SHOW_CURSOR, style.HIT_LIGHTING, style.HIT_ANIMATIONS)
+            == (cursor, lighting, animations)
+        {
             return Ok(());
         }
         let mut config = (*self.options.core_config).clone();
-        config.render.standard.mp4.style.SHOW_CURSOR = enabled;
+        let style = &mut config.render.standard.mp4.style;
+        style.SHOW_CURSOR = cursor;
+        style.HIT_LIGHTING = lighting;
+        style.HIT_ANIMATIONS = animations;
         let config = Arc::new(config);
         if self.mode_as_i32() == 0 {
             self.source = prepare_source(
@@ -859,6 +884,10 @@ impl RealtimeSession {
 
     /// 仅重建 Mania 的击打闪光配置与帧源，保持播放时钟和音频不变。
     pub fn set_show_hit_flash(&mut self, enabled: bool) -> Result<()> {
+        #[cfg(feature = "replay")]
+        if self.osr.is_some() {
+            return Err(PreviewError::new("回放不支持切换普通预览的显示效果"));
+        }
         if self
             .options
             .core_config
@@ -1817,7 +1846,7 @@ mod tests {
     }
 
     #[test]
-    fn cursor_toggle_preserves_playback_and_survives_mods_and_resize() {
+    fn standard_display_preserves_playback_and_survives_mods_and_resize() {
         let mut session = session();
         session.seek(100.0, 0.0);
         session.play(100.0);
@@ -1833,12 +1862,26 @@ mod tests {
                 .style
                 .SHOW_CURSOR
         );
+        session.set_standard_hit_effects(true, false).unwrap();
         session.set_show_cursor(true).unwrap();
         assert!(session.scene_at_absolute(0).unwrap().commands.len() > hidden);
         assert_eq!(session.audio_epoch(), epoch);
         assert_eq!(session.clock_ms(200.0), 100.0);
         session.set_mods(vec!["HR".into()], 200.0).unwrap();
         session.set_render_size(854, 480).unwrap();
+        assert!(
+            session
+                .options()
+                .core_config
+                .render
+                .standard
+                .mp4
+                .style
+                .SHOW_CURSOR
+        );
+        let style = &session.options().core_config.render.standard.mp4.style;
+        assert!(style.HIT_LIGHTING && !style.HIT_ANIMATIONS);
+        session.set_standard_hit_effects(false, true).unwrap();
         assert!(
             session
                 .options()

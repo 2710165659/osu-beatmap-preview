@@ -95,7 +95,7 @@ impl WebGpuSession {
     /// （音乐、背景、自带音效全部在 WASM 内解出）。
     ///
     /// `options`：`{ bid?, difficulty?, convert?, mods?, width, height, sampleRate?,
-    /// backend?, hitsoundEnabled?, hitsoundVolume?, musicVolume?, beatmapHitsound?, storyboard?, showCursor?, showCatcher?, skinBytes?, beatmapSkinOverride?, replayBytes?, osuBytes? }`。
+    /// backend?, hitsoundEnabled?, hitsoundVolume?, musicVolume?, beatmapHitsound?, storyboard?, showCursor?, showCatcher?, hitLighting?, hitAnimations?, showHitFlash?, skinBytes?, beatmapSkinOverride?, replayBytes?, osuBytes? }`。
     /// `osuBytes` 为可选外部谱面，提供时 `bytes` 必须为包含对应难度的 `.osz`。
     /// 有 `replayBytes` 时按回放 MD5 选谱并拒绝转谱和用户 Mod，输入需为完整谱面包。
     /// 难度选择优先 `difficulty`（压缩包条目名），其次 `bid`（`BeatmapID`），都没有时
@@ -124,21 +124,21 @@ impl WebGpuSession {
         let beatmap = parse_beatmap_bytes(&content.beatmap).map_err(js_error)?;
 
         let mut realtime = RealtimeOptions::default();
+        let render = &mut std::sync::Arc::make_mut(&mut realtime.core_config).render;
+        if let Some(enabled) = option_bool(&options, "hitLighting") {
+            render.standard.mp4.style.HIT_LIGHTING = enabled;
+        }
+        if let Some(enabled) = option_bool(&options, "hitAnimations") {
+            render.standard.mp4.style.HIT_ANIMATIONS = enabled;
+        }
+        if let Some(enabled) = option_bool(&options, "showHitFlash") {
+            render.mania.mp4.style.SHOW_HIT_FLASH = enabled;
+        }
         if let Some(enabled) = option_bool(&options, "showCursor") {
-            std::sync::Arc::make_mut(&mut realtime.core_config)
-                .render
-                .standard
-                .mp4
-                .style
-                .SHOW_CURSOR = enabled;
+            render.standard.mp4.style.SHOW_CURSOR = enabled;
         }
         if let Some(enabled) = option_bool(&options, "showCatcher") {
-            std::sync::Arc::make_mut(&mut realtime.core_config)
-                .render
-                .catch
-                .mp4
-                .style
-                .SHOW_CATCHER = enabled;
+            render.catch.mp4.style.SHOW_CATCHER = enabled;
         }
         if !options.is_undefined() && !options.is_null() {
             if let Ok(value) = js_sys::Reflect::get(&options, &JsValue::from_str("convert")) {
@@ -476,6 +476,22 @@ impl WebGpuSession {
             ..
         } = self;
         load_samples(inner, custom_samples, *use_beatmap_samples);
+    }
+
+    #[wasm_bindgen(js_name = setStandardHitEffects)]
+    pub fn set_standard_hit_effects(
+        &mut self,
+        lighting: bool,
+        animations: bool,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .set_standard_hit_effects(lighting, animations)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = setShowHitFlash)]
+    pub fn set_show_hit_flash(&mut self, enabled: bool) -> Result<(), JsValue> {
+        self.inner.set_show_hit_flash(enabled).map_err(js_error)
     }
 
     /// 切换普通 Standard 预览的自动光标。

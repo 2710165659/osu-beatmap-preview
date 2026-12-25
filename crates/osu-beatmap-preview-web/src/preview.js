@@ -201,6 +201,9 @@ export const state = reactive({
   showFps: true,
   /** 普通 Standard 预览是否显示自动光标，默认关闭。 */
   showCursor: false,
+  hitLighting: false,
+  hitAnimations: false,
+  showHitFlash: true,
   /** 普通 Catch 预览是否显示自动接盘，默认关闭。 */
   showCatcher: false,
   /**
@@ -1119,6 +1122,9 @@ export async function loadPreview() {
       beatmapHitsound: state.hitsoundBeatmap,
       storyboard: state.storyboard,
       showCursor: state.showCursor,
+      hitLighting: replay ? undefined : state.hitLighting,
+      hitAnimations: replay ? undefined : state.hitAnimations,
+      showHitFlash: replay ? undefined : state.showHitFlash,
       showCatcher: state.showCatcher,
       nextTask: () => yieldForPreview(signal),
       skinBytes: skinInput.current() ?? undefined,
@@ -1623,6 +1629,29 @@ export function setShowCursor(value) {
     render();
   } catch (error) {
     logPlay(`光标切换失败：${errorText(error)}`);
+  }
+}
+
+export function setHitEffects(lighting, animations) {
+  if (state.modeKey !== 'standard' || state.replayActive) return;
+  try {
+    session?.setStandardHitEffects(lighting, animations);
+    state.hitLighting = lighting;
+    state.hitAnimations = animations;
+    render();
+  } catch (error) {
+    logPlay(`击打效果切换失败：${errorText(error)}`);
+  }
+}
+
+export function setShowHitFlash(enabled) {
+  if (state.modeKey !== 'mania' || state.replayActive) return;
+  try {
+    session?.setShowHitFlash(enabled);
+    state.showHitFlash = enabled;
+    render();
+  } catch (error) {
+    logPlay(`击打闪光切换失败：${errorText(error)}`);
   }
 }
 
