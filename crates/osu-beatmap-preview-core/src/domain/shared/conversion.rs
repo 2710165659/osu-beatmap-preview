@@ -15,19 +15,15 @@ pub(crate) struct TimingCursor<'a> {
 
 impl<'a> TimingCursor<'a> {
     pub fn new(points: &'a [TimingPoint]) -> Self {
-        let mut c = Self {
+        // 首个物件可能早于零点，必须从第一条控制点开始按需推进。
+        Self {
             points,
             index: 0,
             beat_length: 500.0,
             slider_velocity: 1.0,
             meter: 4,
             kiai: false,
-        };
-        while c.index < c.points.len() && c.points[c.index].time <= 0.0 {
-            c.apply(c.points[c.index]);
-            c.index += 1;
         }
-        c
     }
 
     pub fn advance_to(&mut self, time_ms: i64) {
@@ -48,6 +44,28 @@ impl<'a> TimingCursor<'a> {
             self.slider_velocity = -100.0 / p.beat_length;
         }
         self.kiai = p.kiai_mode;
+    }
+}
+
+/// taiko 和 mania 在计算滑条时长前，需按 Legacy 规则将 SV 换算为单精度拍长。
+pub(crate) fn precision_adjusted_beat_length(timing_beat_length: f64, slider_velocity: f64) -> f64 {
+    let slider_velocity_as_beat_length = -100.0 / slider_velocity;
+    let raw_multiplier = (-slider_velocity_as_beat_length) as f32 as f64;
+    // 原 min/max 链在 NaN 时回退到上界 10000.0。
+    let bpm_multiplier = if raw_multiplier.is_nan() {
+        10000.0
+    } else {
+        raw_multiplier.clamp(10.0, 10000.0)
+    } / 100.0;
+    timing_beat_length * bpm_multiplier
+}
+
+pub(crate) fn slider_multiplier(beatmap: &Beatmap) -> f64 {
+    let multiplier = beatmap.difficulty.get_f64_or("SliderMultiplier", 1.4);
+    if multiplier.is_nan() {
+        3.6
+    } else {
+        multiplier.clamp(0.4, 3.6)
     }
 }
 

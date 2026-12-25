@@ -1,6 +1,5 @@
 //! standard → mania 转换（模式 3）。
-//! 从 Python beatmap_preview mania 转换器逐行移植，该实现又移植自 osu!lazer 的
-//! ManiaBeatmapConverter。RNG 调用顺序和 float32 往返点必须与 Python 完全一致。
+//! 与 lazer 的 ManiaBeatmapConverter 保持相同的随机数调用顺序和浮点精度。
 
 use crate::domain::errors::{PreviewError, Result};
 use crate::domain::models::{Beatmap, HitObjects, KvSection, ManiaHitObject, StandardHitObject};
@@ -8,7 +7,9 @@ use crate::domain::mods::ModSettings;
 use crate::domain::parser::round_half_even;
 use crate::domain::shared::legacy_random::LegacyRandom;
 
-use crate::domain::shared::conversion::{std_objects, TimingCursor};
+use crate::domain::shared::conversion::{
+    precision_adjusted_beat_length, slider_multiplier, std_objects, TimingCursor,
+};
 
 const SOURCE_MODE_KEY: &str = "PreviewSourceMode";
 const P_FORCE_NOT_STACK: u32 = 1;
@@ -60,11 +61,6 @@ impl Pattern {
     fn column_count(&self) -> i32 {
         self.column_mask.count_ones() as i32
     }
-
-    /// 仅在 column_count == 1 时有意义（匹配 Python 的集合迭代用途）。
-    fn any_column(&self) -> i32 {
-        self.column_mask.trailing_zeros() as i32
-    }
 }
 
 // ── 转换状态 ──
@@ -85,6 +81,11 @@ struct ConversionState<'a> {
 }
 
 impl ConversionState<'_> {
+    // 对齐 lazer 的 TimingControlPoint，极端 BPM 也会影响短滑条的分型。
+    fn beat_length(&self) -> f64 {
+        self.timing_cursor.beat_length.clamp(6.0, 60_000.0)
+    }
+
     fn compute_density(&mut self, time: i64) {
         self.prev_note_times.push(time);
         if self.prev_note_times.len() > 7 {
@@ -107,38 +108,11 @@ impl ConversionState<'_> {
         (last - first) as f64 / self.prev_note_times.len() as f64
     }
 
-    fn slider_segment_duration(&self, ho: &StandardHitObject) -> i64 {
-        let span_count = i32::max(1, ho.slider_repeats) as i64;
-        let beat_length = self.timing_cursor.beat_length;
-        let slider_velocity = self.timing_cursor.slider_velocity;
-        let raw_multiplier = 100.0 / slider_velocity;
-        // 原 min/max 链在 NaN 时回退到上界 10000.0。
-        let bpm_multiplier = if raw_multiplier.is_nan() {
-            10000.0
-        } else {
-            raw_multiplier.clamp(10.0, 10000.0)
-        };
-        let adjusted_beat_length = beat_length * bpm_multiplier / 100.0;
-        let duration = (ho.start_time as f64
-            + ho.slider_pixel_length * adjusted_beat_length * span_count as f64 * 0.01
-                / self.slider_multiplier)
-            .floor() as i64
-            - ho.start_time;
-        if span_count > 0 {
-            duration.div_euclid(span_count)
-        } else {
-            duration
-        }
-    }
-
-    fn get_column(&self, x: i32, allow_special: bool) -> i32 {
-        if allow_special && self.total_columns == 8 {
-            return i32::min(6, (x * 7).div_euclid(512)) + 1;
-        }
-        i32::min(
-            self.total_columns - 1,
-            (x * self.total_columns).div_euclid(512),
-        )
+    fn get_column(&self, x: i32) -> i32 {
+        let first = self.random_start;
+        let columns = self.total_columns - first;
+        let width = 512.0 / columns as f32;
+        ((x as f32 / width).floor() as i32).clamp(0, columns - 1) + first
     }
 
     fn get_random_column(&mut self, lo: Option<i32>, hi: Option<i32>) -> i32 {
@@ -231,7 +205,14 @@ pub fn mania_convert(
         ));
     }
 
-    let objects = std_objects(beatmap);
+    // Legacy 解码器会跳过超限滑条，它们也不能参与键数和转换难度计算。
+    let objects: Vec<_> = std_objects(beatmap)
+        .iter()
+        .filter(|ho| {
+            ho.slider_type.is_none()
+                || (ho.slider_repeats <= 9000 && ho.slider_pixel_length.abs() <= 131_072.0)
+        })
+        .collect();
     if objects.is_empty() {
         return Err(PreviewError::new(
             "standard beatmap has no hit objects to convert",
@@ -239,17 +220,17 @@ pub fn mania_convert(
     }
 
     let diff = &beatmap.difficulty;
-    let total_columns = mania_resolve_total_columns(objects, diff, mods);
+    let total_columns = mania_resolve_total_columns(&objects, diff, mods);
     let seed = mania_build_seed(diff);
     let rng = LegacyRandom::new(seed as u32);
-    let conv_diff = mania_compute_conversion_difficulty(objects, beatmap, diff);
+    let conv_diff = mania_compute_conversion_difficulty(&objects, beatmap, diff);
 
     let mut state = ConversionState {
         rng,
         total_columns,
         conv_diff,
         timing_cursor: TimingCursor::new(&beatmap.timing_points),
-        slider_multiplier: diff.get_f64_or("SliderMultiplier", 1.4),
+        slider_multiplier: slider_multiplier(beatmap),
         random_start: if total_columns == 8 { 1 } else { 0 },
         stair_type: P_STAIR,
         prev_pattern: Pattern::new(),
@@ -258,7 +239,7 @@ pub fn mania_convert(
         last_x: 0,
         last_y: 0,
     };
-    let mania_objects = mania_convert_all(&mut state, objects)?;
+    let mania_objects = mania_convert_all(&mut state, &objects)?;
 
     let mut new_diff = diff.clone();
     new_diff.insert("CircleSize", total_columns.to_string());
@@ -281,7 +262,7 @@ pub fn mania_convert(
 }
 
 fn mania_resolve_total_columns(
-    hit_objects: &[StandardHitObject],
+    hit_objects: &[&StandardHitObject],
     difficulty: &KvSection,
     mods: Option<&ModSettings>,
 ) -> i32 {
@@ -302,7 +283,7 @@ fn mania_resolve_total_columns(
     let total = hit_objects.len();
     let end_time_obj = hit_objects
         .iter()
-        .filter(|ho| ho.end_time > ho.start_time)
+        .filter(|ho| ho.hit_type & (2 | 8) != 0)
         .count();
     let ratio = if total > 0 {
         end_time_obj as f64 / total as f64
@@ -337,15 +318,17 @@ fn mania_resolve_total_columns(
 }
 
 fn mania_build_seed(difficulty: &KvSection) -> i64 {
-    let cs = difficulty.get_f64_or("CircleSize", 4.0);
-    let od = difficulty.get_f64_or("OverallDifficulty", 8.0);
-    let ar = difficulty.get_f64_or("ApproachRate", 5.0);
-    let dr = difficulty.get_f64_or("HPDrainRate", 5.0);
-    round_half_even(dr + cs) * 20 + (od * 41.2) as i64 + round_half_even(ar)
+    let cs = difficulty.get_f64_or("CircleSize", 4.0) as f32;
+    let od = difficulty.get_f64_or("OverallDifficulty", 8.0) as f32;
+    let ar = difficulty.get_f64_or("ApproachRate", f64::from(od)) as f32;
+    let dr = difficulty.get_f64_or("HPDrainRate", 5.0) as f32;
+    round_half_even(f64::from(dr + cs)) * 20
+        + (f64::from(od) * 41.2) as i64
+        + round_half_even(f64::from(ar))
 }
 
 fn mania_compute_conversion_difficulty(
-    hit_objects: &[StandardHitObject],
+    hit_objects: &[&StandardHitObject],
     beatmap: &Beatmap,
     difficulty: &KvSection,
 ) -> f64 {
@@ -377,20 +360,20 @@ fn mania_compute_conversion_difficulty(
 
 fn mania_convert_all(
     s: &mut ConversionState,
-    hit_objects: &[StandardHitObject],
+    hit_objects: &[&StandardHitObject],
 ) -> Result<Vec<ManiaHitObject>> {
     let mut result: Vec<ManiaHitObject> = Vec::new();
     for ho in hit_objects {
         s.timing_cursor.advance_to(ho.start_time);
-        if ho.end_time > ho.start_time && ho.slider_type.is_some() {
-            let seg_dur = s.slider_segment_duration(ho);
-            for i in 0..(ho.slider_repeats + 1) {
-                let time = ho.start_time + seg_dur * i as i64;
+        if ho.slider_type.is_some() {
+            let ctx = SliderCtx::new(s, ho);
+            for i in 0..=ctx.spans {
+                let time = ho.start_time + ctx.seg_dur * i as i64;
                 s.record_note(time, ho.x, ho.y);
                 s.compute_density(time);
             }
-            result.extend(slider_generate(s, ho)?);
-        } else if ho.end_time > ho.start_time {
+            result.extend(slider_generate(s, ho, ctx)?);
+        } else if ho.hit_type & 8 != 0 {
             s.record_note(ho.end_time, 256, 192);
             s.compute_density(ho.end_time);
             result.extend(spinner_generate(s, ho)?);
@@ -402,6 +385,9 @@ fn mania_convert_all(
             s.record_note(ho.start_time, ho.x, ho.y);
         }
     }
+    // 滑条会先输出中间音符，再输出结束组中的长条。可见区间二分要求开始时间有序，
+    // 同时刻的音符则保留生成顺序，与 lazer 的 BeatmapConverter.OrderBy 一致。
+    result.sort_by_key(|o| o.start_time);
     Ok(result)
 }
 
@@ -415,7 +401,7 @@ fn circle_resolve_convert_type(
 ) -> u32 {
     let mut ct: u32 = 0;
     let t_cols = s.total_columns;
-    let beat_len = s.timing_cursor.beat_length;
+    let beat_len = s.beat_length();
     let density = s.density();
 
     if time_gap <= 80 {
@@ -478,14 +464,15 @@ fn circle_generate(
         return Ok(s.prev_pattern.objects.clone());
     }
 
-    // 循环。
-    if ct & P_CYCLE != 0
-        && prev.column_count() == 1
-        && !(t_cols == 8 && prev.any_column() == 0)
-        && !(t_cols % 2 == 1 && prev.any_column() == t_cols / 2)
-    {
-        let col = s.random_start + t_cols - prev.any_column() - 1;
-        pattern.add(col, t, t);
+    // 循环和阶梯只接在单个音符之后，同列多个音符也算多音。
+    let single_lane = match prev.objects.as_slice() {
+        [note] => Some(note.lane),
+        _ => None,
+    };
+    if let Some(last) = single_lane.filter(|&lane| {
+        ct & P_CYCLE != 0 && !(t_cols == 8 && lane == 0) && !(t_cols % 2 == 1 && lane == t_cols / 2)
+    }) {
+        pattern.add(s.random_start + t_cols - last - 1, t, t);
         s.prev_pattern = pattern;
         return Ok(s.prev_pattern.objects.clone());
     }
@@ -501,38 +488,32 @@ fn circle_generate(
         return Ok(s.prev_pattern.objects.clone());
     }
 
-    // 阶梯排列（相对前一个音符）。
-    if prev.column_count() == 1 {
-        let last_col = prev.any_column();
-        if ct & P_STAIR != 0 {
-            let mut col = last_col + 1;
-            if col >= t_cols {
-                col = s.random_start;
-            }
-            pattern.add(col, t, t);
-            if col == t_cols - 1 {
-                s.stair_type = P_REVERSE_STAIR;
-            }
-            s.prev_pattern = pattern;
-            return Ok(s.prev_pattern.objects.clone());
-        }
-        if ct & P_REVERSE_STAIR != 0 {
-            let mut col = last_col - 1;
-            if col < s.random_start {
-                col = t_cols - 1;
-            }
-            pattern.add(col, t, t);
-            if col == s.random_start {
-                s.stair_type = P_STAIR;
-            }
-            s.prev_pattern = pattern;
-            return Ok(s.prev_pattern.objects.clone());
-        }
-    }
-
-    // 保持单列。
     if ct & P_KEEP_SINGLE != 0 {
-        circle_gen_random_notes(s, &mut pattern, 1, ct, ho, &prev)?;
+        match single_lane {
+            Some(last) if ct & P_STAIR != 0 => {
+                let col = if last + 1 == t_cols {
+                    s.random_start
+                } else {
+                    last + 1
+                };
+                pattern.add(col, t, t);
+            }
+            Some(last) if ct & P_REVERSE_STAIR != 0 => {
+                let col = if last <= s.random_start {
+                    t_cols - 1
+                } else {
+                    last - 1
+                };
+                pattern.add(col, t, t);
+            }
+            _ => circle_gen_random_notes(s, &mut pattern, 1, ct, ho, &prev)?,
+        }
+        // 前一组是和弦时也会随机落到边缘，下一颗阶梯音符仍须反向。
+        if ct & P_STAIR != 0 && pattern.has_column(t_cols - 1) {
+            s.stair_type = P_REVERSE_STAIR;
+        } else if ct & P_REVERSE_STAIR != 0 && pattern.has_column(s.random_start) {
+            s.stair_type = P_STAIR;
+        }
         s.prev_pattern = pattern;
         return Ok(s.prev_pattern.objects.clone());
     }
@@ -592,7 +573,7 @@ fn circle_gen_random_notes(
         count = i32::min(count, s.total_columns - s.random_start - occupied);
     }
 
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     let gathered = ct & P_GATHERED != 0;
 
     for _ in 0..count {
@@ -747,31 +728,45 @@ struct SliderCtx {
     convert_type: u32,
 }
 
-fn slider_generate(s: &mut ConversionState, ho: &StandardHitObject) -> Result<Vec<ManiaHitObject>> {
-    let spans = i32::max(1, ho.slider_repeats);
-    let seg_dur = s.slider_segment_duration(ho);
-    let end_time = ho.start_time + seg_dur * spans as i64;
+impl SliderCtx {
+    fn new(s: &ConversionState, ho: &StandardHitObject) -> Self {
+        let spans = ho.slider_repeats.max(1);
+        let beat_length = precision_adjusted_beat_length(
+            s.beat_length(),
+            s.timing_cursor.slider_velocity.clamp(0.1, 10.0),
+        );
+        let end_time = (ho.start_time as f64
+            + ho.slider_pixel_length * beat_length * f64::from(spans) * 0.01 / s.slider_multiplier)
+            .floor() as i64;
+        let duration = end_time - ho.start_time;
+        Self {
+            start_time: ho.start_time,
+            spans,
+            // 分段取整仅用于折返点，不能反推长条尾时和最后一组占用的列。
+            seg_dur: duration / i64::from(spans),
+            end_time,
+            duration,
+            convert_type: if s.timing_cursor.kiai {
+                0
+            } else {
+                P_LOW_PROBABILITY
+            },
+        }
+    }
+}
 
+fn slider_generate(
+    s: &mut ConversionState,
+    ho: &StandardHitObject,
+    mut ctx: SliderCtx,
+) -> Result<Vec<ManiaHitObject>> {
     // 1K 没有可选列，上游在此直接产出单根长条，避免进入随机列查找。
     if s.total_columns == 1 {
         let mut pattern = Pattern::new();
-        pattern.add(0, ho.start_time, end_time);
+        pattern.add(0, ho.start_time, ctx.end_time);
         s.prev_pattern = pattern;
         return Ok(s.prev_pattern.objects.clone());
     }
-
-    let mut ctx = SliderCtx {
-        start_time: ho.start_time,
-        spans,
-        seg_dur,
-        end_time,
-        duration: end_time - ho.start_time,
-        convert_type: if s.timing_cursor.kiai {
-            0
-        } else {
-            P_LOW_PROBABILITY
-        },
-    };
 
     let pattern = if ctx.spans > 1 {
         slider_gen_multi_span(s, ho, &mut ctx)?
@@ -846,13 +841,12 @@ fn slider_gen_single_span(
     ho: &StandardHitObject,
     ctx: &mut SliderCtx,
 ) -> Result<Pattern> {
-    let t_cols = s.total_columns;
     let cd = s.conv_diff;
     let lp = ctx.convert_type & P_LOW_PROBABILITY != 0;
     let seg = ctx.seg_dur;
 
     if seg <= 110 {
-        if s.prev_pattern.column_count() < t_cols {
+        if s.prev_pattern.column_count() < s.total_columns {
             ctx.convert_type |= P_FORCE_NOT_STACK;
         } else {
             ctx.convert_type &= !P_FORCE_NOT_STACK;
@@ -885,8 +879,8 @@ fn slider_gen_single_span(
         (0.27, 0.0)
     };
 
-    let (p2, p3, _p4) = slider_cap_hold_counts(t_cols, p2, p3, 0.0);
-    slider_gen_n_random_notes(s, ho, ctx, p2, p3, 0.0)
+    let p4 = if cd > 6.5 && !lp { 0.03 } else { 0.0 };
+    slider_gen_n_random_notes(s, ho, ctx, p2, p3, p4)
 }
 
 fn slider_gen_holds(s: &mut ConversionState, ctx: &SliderCtx, count: i32) -> Result<Pattern> {
@@ -917,7 +911,7 @@ fn slider_gen_notes_no_stack(
     let t_cols = s.total_columns;
     let prev = s.prev_pattern.clone();
     let mut pattern = Pattern::new();
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     if ctx.convert_type & P_FORCE_NOT_STACK != 0 && prev.column_count() < t_cols {
         col = s.find_available_column(col, &[&prev], None, None, false, None)?;
     }
@@ -938,7 +932,7 @@ fn slider_gen_stair(
     ctx: &SliderCtx,
 ) -> Result<Pattern> {
     let t_cols = s.total_columns;
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     let mut increasing = s.rng.next_double() > 0.5;
     let mut pattern = Pattern::new();
     for i in 0..(ctx.spans + 1) {
@@ -969,7 +963,7 @@ fn slider_gen_random_multiple(
     let t_cols = s.total_columns;
     let legacy = (4..=8).contains(&t_cols);
     let interval = s.rng.next_range(1, t_cols - if legacy { 1 } else { 0 });
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     let mut pattern = Pattern::new();
     for i in 0..(ctx.spans + 1) {
         let t = ctx.start_time + i as i64 * ctx.seg_dur;
@@ -995,16 +989,18 @@ fn slider_gen_tiled_holds(
     let t_cols = s.total_columns;
     let col_repeat = i32::min(ctx.spans, t_cols);
     let prev = s.prev_pattern.clone();
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     if ctx.convert_type & P_FORCE_NOT_STACK != 0 && prev.column_count() < t_cols {
         col = s.find_available_column(col, &[&prev], None, None, false, None)?;
     }
 
     let mut pattern = Pattern::new();
+    // 阶梯长条共用最后一个折返点，与直接使用完整尾时的普通长条不同。
+    let end_time = ctx.start_time + ctx.seg_dur * i64::from(ctx.spans);
     for i in 0..col_repeat {
         let t = ctx.start_time + i as i64 * ctx.seg_dur;
         col = s.find_available_column(col, &[&pattern], None, None, false, None)?;
-        pattern.add(col, t, ctx.end_time);
+        pattern.add(col, t, end_time);
     }
     Ok(pattern)
 }
@@ -1017,7 +1013,7 @@ fn slider_gen_hold_and_normal(
     let t_cols = s.total_columns;
     let cd = s.conv_diff;
     let prev = s.prev_pattern.clone();
-    let mut col = s.get_column(ho.x, true);
+    let mut col = s.get_column(ho.x);
     if ctx.convert_type & P_FORCE_NOT_STACK != 0 && prev.column_count() < t_cols {
         col = s.find_available_column(col, &[&prev], None, None, false, None)?;
     }
@@ -1025,7 +1021,8 @@ fn slider_gen_hold_and_normal(
     let mut pattern = Pattern::new();
     pattern.add(col, ctx.start_time, ctx.end_time); // hold
 
-    // 伴随音符数量。
+    // 必须先抽伴随列再抽数量，否则避让长条时的重抽会改变后续整段随机序列。
+    let mut next_col = s.get_random_column(None, None);
     let mut nc = if cd > 6.5 {
         s.get_random_note_count(0.63, 0.0, 0.0, 0.0)
     } else if cd > 4.0 {
@@ -1037,7 +1034,6 @@ fn slider_gen_hold_and_normal(
     };
     nc = i32::min(t_cols - 1, nc);
 
-    let mut next_col = s.get_random_column(None, None);
     let mut row = Pattern::new();
     let ignore_head =
         slider_hitsound_at(ho, ctx, ctx.start_time) & (HIT_WHISTLE | HIT_FINISH | HIT_CLAP) == 0;
@@ -1068,6 +1064,7 @@ fn slider_gen_n_random_notes(
     p3: f64,
     p4: f64,
 ) -> Result<Pattern> {
+    let (p2, p3, p4) = slider_cap_hold_counts(s.total_columns, p2, p3, p4);
     let mut can_generate_two_notes = ctx.convert_type & P_LOW_PROBABILITY == 0;
     can_generate_two_notes = can_generate_two_notes
         && ((ho.hitsound & (HIT_CLAP | HIT_FINISH) != 0)
@@ -1121,11 +1118,13 @@ fn spinner_generate(
     let prev = s.prev_pattern.clone();
     let force_not = prev.column_count() < t_cols;
 
-    let col = if force_not {
+    let col = if t_cols == 8 && ho.hitsound & HIT_FINISH != 0 && dur < 1000 {
+        0
+    } else if force_not {
         let start = s.get_random_column(None, None);
         s.find_available_column(start, &[&prev], None, None, false, None)?
     } else {
-        s.get_random_column(Some(0), None)
+        s.get_random_column(None, None)
     };
 
     let end = if is_hold { ho.end_time } else { ho.start_time };

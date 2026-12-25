@@ -1,0 +1,1124 @@
+mode=3
+circle_size=4
+timing_points_count=130
+timing_points:
+TimingPoint { time: 1324.0, beat_length: 337.078651685393, meter: 4, uninherited: true, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 2672.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 4189.0, beat_length: -99.9999999999999, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 4526.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 6717.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 8065.0, beat_length: -166.666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 8571.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 9750.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 10593.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 10762.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 11436.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 12110.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 17503.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 18009.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 18852.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 19357.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 20200.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 21548.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 24245.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 24919.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 25256.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 25930.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 26267.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 26604.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 26941.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 27447.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 27953.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 28290.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 29638.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 30481.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 30818.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 30986.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 31323.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 31998.0, beat_length: -142.857142857143, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 32335.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 32672.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 33009.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 33346.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 33683.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 35031.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 35706.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 37728.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 38065.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 43121.0, beat_length: -90.9090909090908, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 43627.0, beat_length: -90.9090909090908, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 43795.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 45818.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 56604.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 61998.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 64694.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 65031.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 65284.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 65537.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 65706.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 65874.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 66717.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 67391.0, beat_length: -71.4285714285714, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 80874.0, beat_length: -90.9090909090909, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 81548.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 82222.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 83571.0, beat_length: -71.4285714285714, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 87616.0, beat_length: -71.4285714285714, meter: 4, uninherited: false, kiai_mode: true, omit_first_bar_line: false }
+TimingPoint { time: 88964.0, beat_length: -71.4285714285714, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 89132.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 89470.0, beat_length: -58.8235294117647, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 90818.0, beat_length: -58.8235294117647, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 90986.0, beat_length: -58.8235294117647, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 91661.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 92335.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 93852.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 94863.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 95537.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 96380.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 97054.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 97728.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 97897.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 98234.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 99413.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 99498.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 99750.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 100425.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 100509.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 100930.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 101773.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 101857.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 102447.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 103290.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 103627.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 105481.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 106492.0, beat_length: -71.4285714285714, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 107840.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 109189.0, beat_length: -100.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 110537.0, beat_length: 416.666666666667, meter: 4, uninherited: true, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 110537.0, beat_length: -166.666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 117203.0, beat_length: -125.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 123453.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 123870.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 124495.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 125120.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 126162.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 126787.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 127828.0, beat_length: -83.3333333333333, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 128314.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 128766.0, beat_length: -52.6315789473684, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 129078.0, beat_length: -58.8235294117647, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 129391.0, beat_length: -66.6666666666667, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 129703.0, beat_length: -76.9230769230769, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 130537.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 130849.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 130953.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 131995.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 132203.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 132516.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 132620.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 133870.0, beat_length: -50.0, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 134287.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 136370.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 137203.0, beat_length: -55.5555555555556, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 139495.0, beat_length: -55.5555555555556, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 139599.0, beat_length: -55.5555555555556, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 143870.0, beat_length: -55.5555555555556, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 148453.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 149287.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 149495.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 149703.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 149912.0, beat_length: -62.5, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 150120.0, beat_length: -47.6190476190476, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 150537.0, beat_length: -55.5555555555556, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 157203.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+TimingPoint { time: 162620.0, beat_length: -111.111111111111, meter: 4, uninherited: false, kiai_mode: false, omit_first_bar_line: false }
+hit_objects_count=988
+hit_objects:
+ManiaHitObject { lane: 0, start_time: 1324, end_time: 1998, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 2335, end_time: 2335, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 2335, end_time: 2335, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 2419, end_time: 2419, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 2503, end_time: 2503, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 2588, end_time: 2588, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 2672, end_time: 2840, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 3009, end_time: 3009, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 3009, end_time: 3009, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 3009, end_time: 3009, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 3177, end_time: 3345, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 3177, end_time: 3345, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 3515, end_time: 3515, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 3683, end_time: 3683, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 3852, end_time: 3964, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 4020, end_time: 4020, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 4189, end_time: 4357, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 4526, end_time: 4863, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 4526, end_time: 4863, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 5200, end_time: 5200, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 5200, end_time: 5200, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 5368, end_time: 5368, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 5368, end_time: 5368, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 5537, end_time: 5537, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 5706, end_time: 5706, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 5874, end_time: 5986, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 6043, end_time: 6043, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 6127, end_time: 6127, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 6211, end_time: 6211, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 6380, end_time: 6380, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 6380, end_time: 6380, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 6548, end_time: 6548, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 6717, end_time: 7728, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 6717, end_time: 7728, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 8065, end_time: 8402, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 8571, end_time: 8908, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 9076, end_time: 9076, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 9245, end_time: 9245, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 9413, end_time: 9413, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 9582, end_time: 9582, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 9750, end_time: 9750, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 9919, end_time: 9919, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 10088, end_time: 10425, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 10088, end_time: 10425, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 10593, end_time: 10705, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 10762, end_time: 11267, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 11436, end_time: 11941, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 11436, end_time: 11941, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 12110, end_time: 12110, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 12110, end_time: 12784, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 12447, end_time: 12447, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 12784, end_time: 12784, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 13121, end_time: 13121, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 13290, end_time: 13290, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 13458, end_time: 13626, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 13795, end_time: 13795, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 13795, end_time: 13795, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 13964, end_time: 14132, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 14301, end_time: 14301, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 14470, end_time: 14470, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 14470, end_time: 14470, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 14638, end_time: 14750, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 14807, end_time: 14807, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 14975, end_time: 14975, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 15144, end_time: 15144, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 15312, end_time: 15312, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 15312, end_time: 15312, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 15649, end_time: 15649, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 15986, end_time: 15986, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 15986, end_time: 15986, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 16155, end_time: 16323, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 16155, end_time: 16323, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 16492, end_time: 16492, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 16661, end_time: 16829, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 16998, end_time: 17110, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 17166, end_time: 17166, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 17335, end_time: 17335, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 17503, end_time: 17840, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 18009, end_time: 18346, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 18009, end_time: 18346, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 18515, end_time: 18515, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 18515, end_time: 18515, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 18599, end_time: 18599, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 18683, end_time: 18683, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 18767, end_time: 18767, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 18852, end_time: 19189, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 19358, end_time: 19695, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 19863, end_time: 19863, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 19863, end_time: 19863, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 19947, end_time: 19947, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 20031, end_time: 20031, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20116, end_time: 20116, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 20200, end_time: 20200, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20200, end_time: 20200, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20368, end_time: 20368, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 20368, end_time: 20368, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 20536, end_time: 20536, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20536, end_time: 20536, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20706, end_time: 20706, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 20706, end_time: 20706, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 20874, end_time: 20874, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 20874, end_time: 20874, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 21042, end_time: 21042, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 21042, end_time: 21042, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 21211, end_time: 21323, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 21380, end_time: 21492, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 21548, end_time: 21548, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 21717, end_time: 21717, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 21885, end_time: 21885, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 22054, end_time: 22054, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 22054, end_time: 22054, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 22222, end_time: 22222, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 22391, end_time: 22391, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 22391, end_time: 22391, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 22559, end_time: 22559, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 22559, end_time: 22559, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 22644, end_time: 22644, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 22728, end_time: 22728, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 22812, end_time: 22812, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 24245, end_time: 24919, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 25256, end_time: 25256, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 25256, end_time: 25256, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 25425, end_time: 25593, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 25762, end_time: 25930, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 26099, end_time: 26099, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 26267, end_time: 26267, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 26436, end_time: 26436, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 26604, end_time: 26772, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 26941, end_time: 27278, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 27616, end_time: 27616, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 27784, end_time: 27784, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 27953, end_time: 27953, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 27953, end_time: 27953, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 28121, end_time: 28121, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 28121, end_time: 28121, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 28290, end_time: 28542, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 28627, end_time: 28627, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 28795, end_time: 28963, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 28795, end_time: 28963, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 29132, end_time: 29300, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 29470, end_time: 29470, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 29638, end_time: 29975, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 30144, end_time: 30144, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 30144, end_time: 30144, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 30481, end_time: 30481, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 30818, end_time: 30986, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 31155, end_time: 31155, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 31323, end_time: 31323, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 31492, end_time: 31660, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 31829, end_time: 31829, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 31998, end_time: 32166, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 31998, end_time: 32166, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 32335, end_time: 32672, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 32335, end_time: 32672, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 32840, end_time: 32840, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 32840, end_time: 32840, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 33009, end_time: 33177, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 33346, end_time: 33514, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 33683, end_time: 33851, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 34020, end_time: 34188, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 34357, end_time: 34357, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 34441, end_time: 34441, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 34526, end_time: 34526, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 34694, end_time: 34862, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 35031, end_time: 35368, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 35031, end_time: 35368, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 35706, end_time: 35874, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 35706, end_time: 35874, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 35958, end_time: 35958, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 36043, end_time: 36211, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 36380, end_time: 36632, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 36717, end_time: 36717, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 36885, end_time: 37053, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 37222, end_time: 37222, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 37307, end_time: 37307, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 37391, end_time: 37391, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 37475, end_time: 37475, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 37559, end_time: 37559, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 37643, end_time: 37643, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 37728, end_time: 37980, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 38065, end_time: 38233, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 38402, end_time: 38570, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 38402, end_time: 38570, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 38654, end_time: 38654, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 38739, end_time: 38739, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 38823, end_time: 38823, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 38907, end_time: 38907, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 39076, end_time: 39328, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 39413, end_time: 39413, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 39581, end_time: 39749, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 39918, end_time: 39918, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 40002, end_time: 40002, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 40087, end_time: 40087, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 40171, end_time: 40171, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 40256, end_time: 40256, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 40340, end_time: 40340, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 40424, end_time: 40424, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 40761, end_time: 40761, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 40930, end_time: 41098, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 41267, end_time: 41267, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 41351, end_time: 41351, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 41435, end_time: 41603, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 41772, end_time: 42024, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 42109, end_time: 42109, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 42278, end_time: 42446, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 42615, end_time: 42615, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 42615, end_time: 42615, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 42699, end_time: 42699, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 42784, end_time: 42784, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 42868, end_time: 42868, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 42953, end_time: 42953, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 43037, end_time: 43037, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 43121, end_time: 43458, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 43121, end_time: 43458, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 43626, end_time: 43626, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 43795, end_time: 43963, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 44048, end_time: 44048, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 44132, end_time: 44300, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 44469, end_time: 44469, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 44638, end_time: 44638, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 44638, end_time: 44638, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 44806, end_time: 44806, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 44806, end_time: 44806, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 44974, end_time: 44974, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 44974, end_time: 44974, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 45143, end_time: 45143, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 45227, end_time: 45227, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 45312, end_time: 45312, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 45396, end_time: 45396, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 45480, end_time: 45480, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 45564, end_time: 45564, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 45649, end_time: 45649, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 45733, end_time: 45733, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 45818, end_time: 46155, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 46492, end_time: 46492, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 46660, end_time: 46660, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 46660, end_time: 46660, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 46660, end_time: 46660, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 46829, end_time: 46829, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 46997, end_time: 46997, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 47166, end_time: 47503, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 47671, end_time: 47839, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 48008, end_time: 48008, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 48093, end_time: 48093, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 48177, end_time: 48345, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 48514, end_time: 48851, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 48514, end_time: 48851, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 49188, end_time: 49188, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 49357, end_time: 49357, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 49357, end_time: 49357, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 49357, end_time: 49357, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 49525, end_time: 49525, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 49694, end_time: 49694, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 49862, end_time: 50030, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 50199, end_time: 50199, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 50368, end_time: 50368, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 50536, end_time: 50536, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 50705, end_time: 50705, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 50705, end_time: 50705, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 50789, end_time: 50789, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 50874, end_time: 50874, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 50958, end_time: 50958, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 51042, end_time: 51042, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 51126, end_time: 51126, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 51211, end_time: 51548, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 51885, end_time: 51885, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 52053, end_time: 52053, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 52222, end_time: 52222, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 52390, end_time: 52390, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 52559, end_time: 52811, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 52896, end_time: 52896, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 53065, end_time: 53233, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 53065, end_time: 53233, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 53402, end_time: 53402, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 53486, end_time: 53486, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 53570, end_time: 53570, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 53739, end_time: 53739, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 53907, end_time: 54244, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 53907, end_time: 54244, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 54413, end_time: 54413, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 54497, end_time: 54497, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 54581, end_time: 54581, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 54581, end_time: 55086, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 54833, end_time: 54833, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 55085, end_time: 55085, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 55256, end_time: 55593, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 55761, end_time: 55761, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 55761, end_time: 55761, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 55761, end_time: 55761, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 55930, end_time: 55930, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 55930, end_time: 55930, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 56098, end_time: 56098, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 56183, end_time: 56183, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 56267, end_time: 56267, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 56435, end_time: 56435, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 56604, end_time: 56856, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 56941, end_time: 56941, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 57025, end_time: 57025, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 57109, end_time: 57109, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 57193, end_time: 57193, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 57278, end_time: 57446, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 57531, end_time: 57531, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 57615, end_time: 57615, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 57784, end_time: 57952, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 58121, end_time: 58121, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 58205, end_time: 58205, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 58289, end_time: 58289, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 58458, end_time: 58458, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 58626, end_time: 58794, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 58880, end_time: 59048, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 59132, end_time: 59132, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 59301, end_time: 59469, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 59301, end_time: 59469, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 59553, end_time: 59553, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 59638, end_time: 59806, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 59638, end_time: 59806, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 59975, end_time: 60143, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 60227, end_time: 60227, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 60312, end_time: 60312, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 60480, end_time: 60480, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 60480, end_time: 60480, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 60480, end_time: 60480, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 60649, end_time: 60649, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 60733, end_time: 60733, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 60817, end_time: 60817, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 60901, end_time: 60901, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 60986, end_time: 61238, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 60986, end_time: 61238, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 61323, end_time: 61323, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 61493, end_time: 61493, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 61493, end_time: 61493, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 61577, end_time: 61577, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 61661, end_time: 61661, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 61745, end_time: 61745, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 61829, end_time: 61829, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 61913, end_time: 61913, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 61998, end_time: 61998, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 64694, end_time: 65705, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 65874, end_time: 65874, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 65958, end_time: 65958, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 66043, end_time: 66043, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 66127, end_time: 66127, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 66211, end_time: 66211, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 66295, end_time: 66295, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 66380, end_time: 66380, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 66464, end_time: 66464, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 66548, end_time: 66548, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 66632, end_time: 66632, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 66717, end_time: 66717, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 66801, end_time: 66801, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 66885, end_time: 66885, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 66969, end_time: 66969, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 67054, end_time: 67054, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 67138, end_time: 67138, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 67222, end_time: 67222, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 67306, end_time: 67306, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 67391, end_time: 67728, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 67391, end_time: 67728, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 67897, end_time: 67897, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 67981, end_time: 67981, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 68066, end_time: 68066, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 68150, end_time: 68150, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 68234, end_time: 68234, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 68318, end_time: 68318, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 68403, end_time: 68403, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 68570, end_time: 68570, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 68570, end_time: 68570, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 68654, end_time: 68654, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 68739, end_time: 68739, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 68823, end_time: 68823, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 68908, end_time: 68908, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 68992, end_time: 68992, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 69076, end_time: 69076, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 69160, end_time: 69160, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 69244, end_time: 69496, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 69582, end_time: 69582, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 69666, end_time: 69666, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 69750, end_time: 69750, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 69834, end_time: 69834, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 69918, end_time: 69918, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 70003, end_time: 70003, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 70088, end_time: 70340, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 70425, end_time: 70425, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 70509, end_time: 70509, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 70593, end_time: 70761, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 70930, end_time: 70930, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 70930, end_time: 70930, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 71014, end_time: 71014, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 71098, end_time: 71098, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 71182, end_time: 71182, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 71267, end_time: 71267, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 71351, end_time: 71351, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 71435, end_time: 71603, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 71435, end_time: 71603, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 71435, end_time: 71603, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 71688, end_time: 71688, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 71772, end_time: 71772, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 71856, end_time: 71856, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 71941, end_time: 71941, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 72025, end_time: 72025, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 72109, end_time: 72109, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 72194, end_time: 72194, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 72278, end_time: 72278, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 72362, end_time: 72362, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 72447, end_time: 72447, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 72531, end_time: 72531, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 72615, end_time: 72615, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 72699, end_time: 72699, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 72784, end_time: 73121, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 72784, end_time: 73121, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 73289, end_time: 73289, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 73374, end_time: 73374, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 73458, end_time: 73458, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 73542, end_time: 73542, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 73627, end_time: 73627, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 73711, end_time: 73711, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 73795, end_time: 73795, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 73963, end_time: 73963, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 74048, end_time: 74048, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 74132, end_time: 74300, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 74385, end_time: 74385, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 74470, end_time: 74470, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 74554, end_time: 74554, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 74638, end_time: 74890, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 74975, end_time: 74975, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 75059, end_time: 75059, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 75143, end_time: 75143, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 75227, end_time: 75227, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 75312, end_time: 75312, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 75396, end_time: 75396, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 75481, end_time: 75818, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 75481, end_time: 75818, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 75986, end_time: 75986, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 76070, end_time: 76070, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 76155, end_time: 76155, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 76239, end_time: 76239, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 76323, end_time: 76323, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 76492, end_time: 76744, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 76492, end_time: 76744, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 76829, end_time: 76829, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 76913, end_time: 76913, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 76998, end_time: 76998, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 77082, end_time: 77082, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 77166, end_time: 77166, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 77250, end_time: 77250, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 77335, end_time: 77335, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 77419, end_time: 77419, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 77503, end_time: 77503, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 77587, end_time: 77587, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 77671, end_time: 77671, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 77924, end_time: 77924, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 78177, end_time: 78514, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 78177, end_time: 78514, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 78683, end_time: 78683, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 78767, end_time: 78767, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 78851, end_time: 78851, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 79020, end_time: 79020, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 79104, end_time: 79104, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 79189, end_time: 79189, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 79273, end_time: 79273, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 79357, end_time: 79357, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 79441, end_time: 79441, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 79525, end_time: 79693, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 79778, end_time: 79778, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 79862, end_time: 79862, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 80031, end_time: 80283, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 80368, end_time: 80368, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 80452, end_time: 80452, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 80536, end_time: 80536, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 80620, end_time: 80620, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 80705, end_time: 80705, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 80789, end_time: 80789, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 80874, end_time: 81042, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 80874, end_time: 81042, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 80874, end_time: 81042, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 81127, end_time: 81295, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 81379, end_time: 81379, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 81463, end_time: 81463, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 81548, end_time: 81716, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 81801, end_time: 81969, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 81801, end_time: 81969, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 82053, end_time: 82053, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 82137, end_time: 82137, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 82222, end_time: 82390, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 82475, end_time: 82475, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 82559, end_time: 82559, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 82643, end_time: 82643, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 82728, end_time: 82896, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 83065, end_time: 83065, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 83149, end_time: 83149, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 83233, end_time: 83233, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 83317, end_time: 83317, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 83402, end_time: 83402, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 83486, end_time: 83486, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 83571, end_time: 83908, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 83571, end_time: 83908, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 84076, end_time: 84076, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 84160, end_time: 84160, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 84244, end_time: 84244, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 84328, end_time: 84328, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 84413, end_time: 84413, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 84497, end_time: 84497, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 84581, end_time: 84581, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 84665, end_time: 84665, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 84750, end_time: 84750, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 84834, end_time: 84834, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 84919, end_time: 85087, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 85171, end_time: 85171, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 85256, end_time: 85256, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 85425, end_time: 85677, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 85425, end_time: 85677, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 85761, end_time: 85761, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 85930, end_time: 85930, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 85930, end_time: 85930, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 86014, end_time: 86014, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 86098, end_time: 86098, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 86183, end_time: 86183, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 86267, end_time: 86519, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 86604, end_time: 86604, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 86688, end_time: 86688, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 86773, end_time: 87110, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 87278, end_time: 87278, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 87278, end_time: 87278, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 87447, end_time: 87447, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 87447, end_time: 87447, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 87531, end_time: 87531, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 87615, end_time: 87615, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 87699, end_time: 87699, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 87784, end_time: 87784, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 87868, end_time: 87868, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 87953, end_time: 87953, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 88037, end_time: 88037, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 88121, end_time: 88121, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 88205, end_time: 88205, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 88289, end_time: 88289, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 88373, end_time: 88373, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 88458, end_time: 88458, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 88542, end_time: 88542, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 88626, end_time: 88626, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 88710, end_time: 88710, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 88795, end_time: 88795, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 88879, end_time: 88879, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 88964, end_time: 88964, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 89132, end_time: 89300, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 89132, end_time: 89300, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 89470, end_time: 89722, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 89807, end_time: 90059, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 90144, end_time: 90396, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 90481, end_time: 90649, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 90818, end_time: 90818, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 90818, end_time: 90818, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 90818, end_time: 90818, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 90902, end_time: 90902, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 90986, end_time: 90986, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 91155, end_time: 91155, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 91155, end_time: 91155, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 91323, end_time: 91323, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 91492, end_time: 91492, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 91492, end_time: 91492, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 91661, end_time: 91829, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 91661, end_time: 91829, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 91913, end_time: 92081, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 92166, end_time: 92166, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 92335, end_time: 92503, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 92335, end_time: 92503, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 92588, end_time: 92588, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 92672, end_time: 92672, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 92840, end_time: 92840, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 92840, end_time: 92840, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 93009, end_time: 93009, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 93177, end_time: 93177, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 93346, end_time: 93346, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 93346, end_time: 93346, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 93515, end_time: 93515, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 93599, end_time: 93599, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 93683, end_time: 93683, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 93852, end_time: 94189, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 93852, end_time: 94189, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 94273, end_time: 94273, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 94357, end_time: 94357, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 94526, end_time: 94526, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 94694, end_time: 94694, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 94694, end_time: 94694, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 94863, end_time: 95200, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 94863, end_time: 95200, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 94863, end_time: 95200, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 95284, end_time: 95284, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 95368, end_time: 95368, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 95537, end_time: 95789, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 95537, end_time: 95789, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 95874, end_time: 96042, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 96380, end_time: 96380, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 96380, end_time: 96885, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 96632, end_time: 96632, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 96884, end_time: 96884, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 97054, end_time: 97222, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 97307, end_time: 97475, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 97559, end_time: 97559, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 97728, end_time: 97728, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 97897, end_time: 97897, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 97897, end_time: 97897, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 97981, end_time: 97981, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 98065, end_time: 98065, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 98234, end_time: 98486, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 98234, end_time: 98486, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 98571, end_time: 98571, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 98739, end_time: 98739, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 98908, end_time: 98908, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 99076, end_time: 99076, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 99245, end_time: 99245, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 99413, end_time: 99413, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 99497, end_time: 99497, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 99582, end_time: 99582, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 99750, end_time: 100087, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 100256, end_time: 100256, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 100340, end_time: 100340, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 100425, end_time: 100425, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 100593, end_time: 100593, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 100762, end_time: 100762, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 100762, end_time: 100762, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 100930, end_time: 101182, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 101267, end_time: 101435, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 101520, end_time: 101520, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 101604, end_time: 101604, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 101689, end_time: 101689, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 101773, end_time: 101773, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 101941, end_time: 101941, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 101941, end_time: 101941, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 102110, end_time: 102110, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 102110, end_time: 102110, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 102279, end_time: 102279, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 102279, end_time: 102279, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 102447, end_time: 102615, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 102700, end_time: 102868, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 102700, end_time: 102868, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 102700, end_time: 102868, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 102953, end_time: 102953, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 103121, end_time: 103121, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 103121, end_time: 103121, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 103289, end_time: 103289, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 103289, end_time: 103289, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 103457, end_time: 103457, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 103457, end_time: 103457, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 103627, end_time: 103879, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 103964, end_time: 103964, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 104048, end_time: 104048, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 104132, end_time: 104384, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 104132, end_time: 104384, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 104469, end_time: 104469, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 104553, end_time: 104553, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 104638, end_time: 104806, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 104891, end_time: 104891, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 104975, end_time: 104975, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 105059, end_time: 105059, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 105144, end_time: 105144, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 105481, end_time: 105481, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 105593, end_time: 105593, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 105705, end_time: 105705, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 105818, end_time: 106042, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 106155, end_time: 106267, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 106155, end_time: 106267, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 106155, end_time: 106267, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 106380, end_time: 106380, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 106492, end_time: 106604, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 106492, end_time: 106604, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 106717, end_time: 106829, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 106717, end_time: 106829, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 106717, end_time: 106829, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 106941, end_time: 107053, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 107166, end_time: 107166, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 107279, end_time: 107279, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 107391, end_time: 107391, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 107503, end_time: 107503, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 107503, end_time: 107503, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 107616, end_time: 107616, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 107616, end_time: 107616, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 107728, end_time: 107728, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 107840, end_time: 107952, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 107840, end_time: 107952, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 108065, end_time: 108289, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 108346, end_time: 108458, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 108515, end_time: 108627, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 108739, end_time: 108963, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 108739, end_time: 108963, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 109020, end_time: 109132, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 109189, end_time: 109750, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 109189, end_time: 109750, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 109863, end_time: 109863, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 109863, end_time: 109863, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 109975, end_time: 109975, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 109975, end_time: 109975, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 110088, end_time: 110088, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 110088, end_time: 110088, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 110200, end_time: 110200, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 110200, end_time: 110200, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 110312, end_time: 110312, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 110425, end_time: 110425, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 110537, end_time: 116995, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 117203, end_time: 121994, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 122203, end_time: 122203, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 122307, end_time: 122307, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 122307, end_time: 122307, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 122516, end_time: 122516, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 122724, end_time: 122724, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 122828, end_time: 122828, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 123037, end_time: 123037, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 123141, end_time: 123141, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 123245, end_time: 123245, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 123349, end_time: 123349, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 123453, end_time: 123869, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 124287, end_time: 124287, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 124287, end_time: 124287, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 124495, end_time: 124495, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 124599, end_time: 124599, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 124703, end_time: 124911, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 124703, end_time: 124911, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 125120, end_time: 125536, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 125953, end_time: 125953, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 125953, end_time: 125953, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 126162, end_time: 126162, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 126266, end_time: 126266, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 126370, end_time: 126578, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 126787, end_time: 127203, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 127620, end_time: 127620, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 127828, end_time: 127828, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 127932, end_time: 127932, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 128037, end_time: 128245, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 128314, end_time: 128314, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 128453, end_time: 128591, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 128766, end_time: 128974, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 129078, end_time: 129286, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 129391, end_time: 129599, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 129703, end_time: 129911, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 130016, end_time: 130016, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 130016, end_time: 130016, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 130120, end_time: 130120, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 130120, end_time: 130120, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 130224, end_time: 130224, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 130224, end_time: 130224, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 130328, end_time: 130328, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 130432, end_time: 130432, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 130537, end_time: 130745, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 130537, end_time: 130745, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 130849, end_time: 130849, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 130849, end_time: 130849, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 130953, end_time: 130953, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 131057, end_time: 131057, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 131162, end_time: 131162, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 131266, end_time: 131266, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 131266, end_time: 131266, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 131370, end_time: 131370, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 131370, end_time: 131370, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 131474, end_time: 131474, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 131474, end_time: 131474, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 131578, end_time: 131578, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 131578, end_time: 131578, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 131787, end_time: 131787, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 131787, end_time: 131787, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 131891, end_time: 131891, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 131891, end_time: 131891, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 131995, end_time: 131995, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 131995, end_time: 131995, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 132099, end_time: 132099, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 132203, end_time: 132411, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 132516, end_time: 132516, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 132516, end_time: 132516, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 132620, end_time: 132620, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 132724, end_time: 132724, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 132828, end_time: 132828, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 132828, end_time: 132828, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 132932, end_time: 132932, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 132932, end_time: 132932, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 133037, end_time: 133037, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 133037, end_time: 133037, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 133141, end_time: 133141, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 133141, end_time: 133141, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 133245, end_time: 133245, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 133245, end_time: 133245, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 133453, end_time: 133453, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 133557, end_time: 133557, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 133662, end_time: 133662, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 133766, end_time: 133766, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 133870, end_time: 134078, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 133870, end_time: 134078, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 133870, end_time: 134078, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 134182, end_time: 134182, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 134287, end_time: 134287, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 134391, end_time: 134391, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 134495, end_time: 134495, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 134495, end_time: 134495, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 134599, end_time: 134599, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 134599, end_time: 134599, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 134703, end_time: 134703, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 134807, end_time: 134807, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 134912, end_time: 134912, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 134912, end_time: 134912, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 135120, end_time: 135120, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 135120, end_time: 135120, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 135224, end_time: 135224, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 135224, end_time: 135224, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 135328, end_time: 135328, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 135328, end_time: 135328, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 135432, end_time: 135432, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 135432, end_time: 135432, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 135537, end_time: 135745, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 135849, end_time: 135849, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 135849, end_time: 135849, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 135849, end_time: 135849, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 135953, end_time: 135953, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 136057, end_time: 136057, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 136162, end_time: 136162, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 136266, end_time: 136266, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 136370, end_time: 136370, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 136370, end_time: 136370, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 136474, end_time: 136474, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 136474, end_time: 136474, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 136578, end_time: 136578, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 136682, end_time: 136682, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 136787, end_time: 136787, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 136891, end_time: 136891, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 136995, end_time: 136995, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 136995, end_time: 136995, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 137099, end_time: 137099, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 137099, end_time: 137099, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 137203, end_time: 137411, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 137516, end_time: 137516, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 137516, end_time: 137516, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 137516, end_time: 137516, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 137620, end_time: 137620, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 137724, end_time: 137724, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 137828, end_time: 137828, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 137932, end_time: 137932, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 138037, end_time: 138245, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 138349, end_time: 138349, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 138349, end_time: 138349, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 138453, end_time: 138453, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 138557, end_time: 138557, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 138662, end_time: 138662, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 138766, end_time: 138766, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 138870, end_time: 139078, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 138870, end_time: 139078, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 139182, end_time: 139182, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 139182, end_time: 139182, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 139287, end_time: 139287, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 139391, end_time: 139391, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 139495, end_time: 139495, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 139599, end_time: 139599, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 139703, end_time: 139911, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 140016, end_time: 140016, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 140120, end_time: 140120, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 140224, end_time: 140224, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 140328, end_time: 140328, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 140432, end_time: 140432, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 140537, end_time: 140745, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 140849, end_time: 140849, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 140849, end_time: 140849, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 140953, end_time: 140953, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 141057, end_time: 141057, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 141162, end_time: 141162, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 141266, end_time: 141266, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 141370, end_time: 141578, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 141682, end_time: 141682, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 141787, end_time: 141787, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 141891, end_time: 141891, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 141995, end_time: 141995, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 142099, end_time: 142099, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 142203, end_time: 142411, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 142516, end_time: 142516, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 142516, end_time: 142516, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 142620, end_time: 142620, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 142724, end_time: 142724, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 142828, end_time: 143036, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 143141, end_time: 143141, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 143141, end_time: 143141, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 143245, end_time: 143245, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 143349, end_time: 143349, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 143349, end_time: 143349, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 143453, end_time: 143453, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 143557, end_time: 143557, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 143662, end_time: 143662, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 143766, end_time: 143766, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 143870, end_time: 143870, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 143974, end_time: 146787, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 147203, end_time: 148245, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 148453, end_time: 148609, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 148662, end_time: 148818, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 148870, end_time: 149026, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 149078, end_time: 149234, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 149287, end_time: 149495, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 149599, end_time: 149599, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 149599, end_time: 149599, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 149599, end_time: 149599, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 149703, end_time: 149703, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 149807, end_time: 149807, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 149912, end_time: 149912, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 149912, end_time: 149912, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 150016, end_time: 150016, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 150120, end_time: 150432, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 150537, end_time: 150745, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 150849, end_time: 150849, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 150849, end_time: 150849, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 150953, end_time: 150953, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 151057, end_time: 151057, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 151162, end_time: 151162, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 151162, end_time: 151578, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 151370, end_time: 151370, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 151578, end_time: 151578, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 151787, end_time: 151787, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 151787, end_time: 151787, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 151891, end_time: 151891, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 151995, end_time: 151995, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 152099, end_time: 152099, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 152203, end_time: 152203, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 152307, end_time: 152307, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 152412, end_time: 152412, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 152516, end_time: 152516, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 152516, end_time: 152516, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 152620, end_time: 152828, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 153037, end_time: 153245, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 153349, end_time: 153349, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 153349, end_time: 153349, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 153453, end_time: 153661, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 153453, end_time: 153661, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 153766, end_time: 153766, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 153870, end_time: 154078, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 154182, end_time: 154182, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 154182, end_time: 154182, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 154287, end_time: 154287, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 154391, end_time: 154391, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 154495, end_time: 154703, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 154807, end_time: 154807, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 154807, end_time: 154807, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 154912, end_time: 154912, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 155016, end_time: 155016, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 155120, end_time: 155328, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 155432, end_time: 155432, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 155432, end_time: 155432, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 155537, end_time: 155537, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 155641, end_time: 155641, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 155745, end_time: 155745, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 155849, end_time: 155849, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 155849, end_time: 155849, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 155953, end_time: 156161, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 155953, end_time: 156161, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 156370, end_time: 156370, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 156474, end_time: 156474, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 156474, end_time: 156474, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 156474, end_time: 156474, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 156578, end_time: 156578, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 156682, end_time: 156682, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 156787, end_time: 156787, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 156891, end_time: 156891, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 156995, end_time: 156995, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 157099, end_time: 157099, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 157203, end_time: 157411, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 157620, end_time: 157620, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 157828, end_time: 157828, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 158037, end_time: 158037, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 158245, end_time: 158245, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 158245, end_time: 158661, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 158453, end_time: 158453, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 158661, end_time: 158661, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 158870, end_time: 159286, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 159495, end_time: 159911, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 160120, end_time: 160328, is_long_note: true }
+ManiaHitObject { lane: 2, start_time: 160537, end_time: 160537, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 160745, end_time: 160745, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 160849, end_time: 160849, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 160953, end_time: 161161, is_long_note: true }
+ManiaHitObject { lane: 1, start_time: 161370, end_time: 161370, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 161474, end_time: 161474, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 161474, end_time: 161474, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 161474, end_time: 161474, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 161578, end_time: 161578, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 161578, end_time: 161994, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 161786, end_time: 161786, is_long_note: false }
+ManiaHitObject { lane: 0, start_time: 161994, end_time: 161994, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 162203, end_time: 162411, is_long_note: true }
+ManiaHitObject { lane: 3, start_time: 162203, end_time: 162411, is_long_note: true }
+ManiaHitObject { lane: 0, start_time: 162516, end_time: 162516, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 162516, end_time: 162516, is_long_note: false }
+ManiaHitObject { lane: 3, start_time: 162620, end_time: 162620, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 162620, end_time: 162620, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 162828, end_time: 162828, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 163037, end_time: 163037, is_long_note: false }
+ManiaHitObject { lane: 2, start_time: 163245, end_time: 163245, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 163453, end_time: 163453, is_long_note: false }
+ManiaHitObject { lane: 1, start_time: 163662, end_time: 163662, is_long_note: false }

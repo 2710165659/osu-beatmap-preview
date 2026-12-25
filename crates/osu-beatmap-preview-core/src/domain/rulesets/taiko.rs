@@ -7,7 +7,9 @@ use crate::domain::mods::ModSettings;
 
 pub mod gameplay;
 
-use crate::domain::shared::conversion::{almost_equals, std_objects, TimingCursor};
+use crate::domain::shared::conversion::{
+    almost_equals, precision_adjusted_beat_length, slider_multiplier, std_objects, TimingCursor,
+};
 
 // C# 常量为 1.4f，此处保持 float32 数值。
 const VELOCITY_MULTIPLIER: f64 = 1.4f32 as f64;
@@ -213,7 +215,7 @@ pub fn taiko_slider_geometry(
 
     let duration_beat_length = precision_adjusted_beat_length(timing_beat_length, slider_velocity);
 
-    let slider_multiplier = taiko_slider_multiplier(beatmap);
+    let slider_multiplier = slider_multiplier(beatmap);
     let slider_tick_rate = taiko_slider_tick_rate(beatmap);
     let slider_scoring_point_distance =
         OSU_BASE_SCORING_DISTANCE * (slider_multiplier * VELOCITY_MULTIPLIER) / slider_tick_rate;
@@ -249,7 +251,7 @@ fn slider_conversion_values(
     let slider_velocity = cursor.slider_velocity;
     let adjusted_beat_length = precision_adjusted_beat_length(timing_beat_length, slider_velocity);
 
-    let slider_multiplier = taiko_slider_multiplier(beatmap);
+    let slider_multiplier = slider_multiplier(beatmap);
     let slider_tick_rate = taiko_slider_tick_rate(beatmap);
     let slider_scoring_point_distance =
         OSU_BASE_SCORING_DISTANCE * (slider_multiplier * VELOCITY_MULTIPLIER) / slider_tick_rate;
@@ -350,27 +352,6 @@ fn taiko_convert_timing_points(
     converted.extend(additions);
     converted.sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap());
     converted
-}
-
-fn precision_adjusted_beat_length(timing_beat_length: f64, slider_velocity: f64) -> f64 {
-    let slider_velocity_as_beat_length = -100.0 / slider_velocity;
-    let raw_multiplier = (-slider_velocity_as_beat_length) as f32 as f64;
-    // 原 min/max 链在 NaN 时回退到上界 10000.0。
-    let bpm_multiplier = if raw_multiplier.is_nan() {
-        10000.0
-    } else {
-        raw_multiplier.clamp(10.0, 10000.0)
-    } / 100.0;
-    timing_beat_length * bpm_multiplier
-}
-
-fn taiko_slider_multiplier(beatmap: &Beatmap) -> f64 {
-    let multiplier = beatmap.difficulty.get_f64_or("SliderMultiplier", 1.4);
-    if multiplier.is_nan() {
-        3.6
-    } else {
-        multiplier.clamp(0.4, 3.6)
-    }
 }
 
 fn taiko_slider_tick_rate(beatmap: &Beatmap) -> f64 {

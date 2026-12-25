@@ -1,6 +1,10 @@
 #![cfg(test)]
 
 //! 外部谱面 fixture 的 Standard 转谱回归测试。
+//!
+//! mania 快照的键数和音符序列来自 lazer（45234b5b7）的 Legacy 解码器和
+//! ManiaBeatmapConverter.Convert()。按用例指定 TargetColumns 和 Dual，保留同刻顺序。
+//! 更新时应独立核对轨道、开始和结束时间，避免用待测转换器自身生成期望值。
 
 use crate::domain::models::{Beatmap, HitObjects};
 use crate::domain::mods::{mods_for_mode, parse_mods, ModSettings};
@@ -141,6 +145,13 @@ const CASES: &[ConversionCase] = &[
         target_mode: 3,
         mod_tokens: &["4K"],
     },
+    ConversionCase {
+        name: "5956113_mania_4k",
+        osu_file: "5956113.osu",
+        golden_file: "5956113_mania_4k.golden",
+        target_mode: 3,
+        mod_tokens: &["4K"],
+    },
 ];
 
 macro_rules! conversion_test {
@@ -170,6 +181,7 @@ conversion_test!(conversion_260177_catch, &CASES[14]);
 conversion_test!(conversion_260177_mania_default, &CASES[15]);
 conversion_test!(conversion_3451313_mania_1k, &CASES[16]);
 conversion_test!(conversion_3451313_mania_4k, &CASES[17]);
+conversion_test!(conversion_5956113_mania_4k, &CASES[18]);
 
 fn assert_conversion_case(case: &ConversionCase) {
     let osu_path = fixture_path(case.osu_file);
@@ -187,7 +199,32 @@ fn assert_conversion_case(case: &ConversionCase) {
         .unwrap_or_else(|error| panic!("conversion failed for {}: {error}", case.name));
     let expected = read_fixture(&golden_path);
     let actual = snapshot(&converted);
-    assert_eq!(actual, expected, "golden mismatch for {}", case.name);
+    if actual == expected {
+        return;
+    }
+    // 随机数消耗顺序一旦变化，后面可能有数百行不同。优先报告首个错位物件。
+    if let (Some((_, notes)), Some((_, reference))) = (
+        actual.split_once("\nhit_objects:\n"),
+        expected.split_once("\nhit_objects:\n"),
+    ) {
+        if let Some((index, (note, expected_note))) = notes
+            .lines()
+            .zip(reference.lines())
+            .enumerate()
+            .find(|(_, (note, expected_note))| note != expected_note)
+        {
+            panic!(
+                "{} 第 {} 个物件不一致\n预期 {expected_note}\n实际 {note}",
+                case.name,
+                index + 1
+            );
+        }
+    }
+    let mismatch = actual.lines().zip(expected.lines()).find(|(a, b)| a != b);
+    panic!(
+        "{} 快照不一致，首处差异（实际、预期）{mismatch:?}",
+        case.name
+    );
 }
 
 fn convert(
@@ -279,6 +316,44 @@ fn snapshot(beatmap: &Beatmap) -> String {
         HitObjects::Standard(_) => panic!("conversion result is still Standard"),
     }
     output
+}
+
+#[test]
+fn mania_slider_times_follow_legacy_control_point_limits() {
+    // 1K 将每根滑条直接转成长条，便于单独验证负时间、极端拍长、SV 和超限滑条。
+    let osu = "osu file format v14
+
+[General]
+AudioFilename: audio.mp3
+Mode: 0
+
+[Difficulty]
+SliderMultiplier:2.5
+
+[TimingPoints]
+-2000,400,4,1,0,60,1,0
+-1600,-200,4,1,0,60,0,0
+0,1E-298,4,2,0,70,1,0
+1000,653617.0213,4,1,3,65,1,0
+2000,400,4,1,3,65,1,0
+2000,-2000,4,1,3,65,0,0
+
+[HitObjects]
+100,100,-1500,2,0,L|200:100,1,125
+100,100,0,2,0,L|200:100,1,5000
+100,100,1000,2,0,L|200:100,1,0.5
+100,100,2000,2,0,L|200:100,1,10
+100,100,3000,2,0,L|200:100,1,715916.57";
+    let source = crate::parse_beatmap_bytes(osu.as_bytes()).unwrap();
+    let converted = convert(&source, 3, test_mods(&["1K"], 3).as_ref()).unwrap();
+    let HitObjects::Mania(notes) = converted.hit_objects else {
+        panic!("预期转换为 mania");
+    };
+    let times: Vec<_> = notes.iter().map(|o| (o.start_time, o.end_time)).collect();
+    assert_eq!(
+        times,
+        [(-1500, -1100), (0, 120), (1000, 1120), (2000, 2160)]
+    );
 }
 
 #[test]
