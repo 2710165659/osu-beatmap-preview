@@ -15,7 +15,7 @@ import { createReplayInput, resolveReplaySource, lookupReplayBeatmap } from './r
 import { createAudioContext, createAudioOutput } from './hitsound.js';
 import AUDIO_WORKLET_URL from './hitsound-worklet.js?worker&url';
 import { createLocalInputs, resolveBeatmapSource, yieldForPreview, prepareMedia } from './beatmap/load.js';
-import { createSkinInput, readSkinFile } from './skin/load.js';
+import { createSkinInput, readLegacySkin, readSkinFile } from './skin/load.js';
 import { readPreviewLink, previewPath } from './navigation.js';
 import { backendLabel, checkRenderBackendAvailability, withRenderBackend, RENDER_BACKENDS } from './webgpu.js';
 
@@ -135,6 +135,7 @@ export const state = reactive({
   localDifficulty: '',
   /** 本地 `.osk` 皮肤文件名; 为空表示未选择皮肤. */
   skinName: '',
+  legacySkin: false,
   skinSelecting: false,
   /** 是否使用谱面自带皮肤素材覆盖用户皮肤与默认绘制, 默认关闭. */
   beatmapSkinOverride: false,
@@ -605,11 +606,14 @@ export const selectLocalFile = localInputs.select;
 export const clearLocalFile = localInputs.clear;
 const skinInput = createSkinInput(state);
 let skinSelection = 0;
-export async function selectSkinFile(file) {
+export const selectSkinFile = (file) => selectSkin(() => readSkinFile(file));
+export const selectLegacySkin = () => selectSkin(readLegacySkin);
+
+async function selectSkin(read) {
   const token = ++skinSelection;
   state.skinSelecting = true;
   try {
-    const next = await readSkinFile(file);
+    const next = await read();
     if (token !== skinSelection) return;
     // 相同内容只更新文件名，避免再次把整个压缩包复制进 WASM。
     if (skinInput.matches(next.bytes)) {

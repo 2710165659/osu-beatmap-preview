@@ -4,6 +4,15 @@ export async function readSkinFile(file) {
   return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
 }
 
+// 内置包与本地 .osk 走同一解码路径，只有用户选择时才读取。
+export async function readLegacySkin() {
+  const response = await fetch('/legacy.osk');
+  if (!response.ok) throw new Error(`Legacy 皮肤读取失败（HTTP ${response.status}）`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('Legacy 皮肤包无效');
+  return { bytes, name: 'Legacy', legacy: true };
+}
+
 export function createSkinInput(state) {
   let current = null;
   return {
@@ -19,10 +28,12 @@ export function createSkinInput(state) {
     set(skin) {
       current = skin;
       state.skinName = skin ? skin.name : '';
+      state.legacySkin = Boolean(skin?.legacy);
     },
     clear() {
       current = null;
       state.skinName = '';
+      state.legacySkin = false;
     },
   };
 }

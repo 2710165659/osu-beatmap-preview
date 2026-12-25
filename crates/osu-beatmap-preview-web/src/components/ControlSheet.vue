@@ -4,6 +4,7 @@
 // 手机上从底部弹出，桌面（lg）变成右下角浮层；四组内容分别是画面参数
 //（帧率/清晰度/倍速/背景暗化与其他显示开关）、声音（音乐音量与打击音）、
 // Mod 与运行日志。
+import LegacySkinButton from './LegacySkinButton.vue';
 import { computed, ref } from 'vue';
 import ChipGroup from './ChipGroup.vue';
 import RendererSettings from './RendererSettings.vue';
@@ -80,7 +81,8 @@ function removeSkin() {
         <RendererSettings />
         <div class="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2">
           <span class="text-xs text-neutral-400">皮肤</span>
-          <div class="flex min-w-0 items-center gap-1.5">
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <LegacySkinButton @error="skinError = $event" />
             <label class="shrink-0 cursor-pointer rounded-md border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-xs text-neutral-300 transition hover:border-neutral-500">
               选择 .osk
               <input type="file" accept=".osk" class="sr-only" @change="onSkinChange($event)">

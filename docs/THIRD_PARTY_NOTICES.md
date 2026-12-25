@@ -2,9 +2,9 @@
 
 本文件随 osu-beatmap-preview 的源码与二进制分发。项目代码采用仓库的 [MIT License](../LICENSE)，下列第三方组件与资源保留各自授权条件；依赖版本以锁文件为准。
 
-## 可选 Classic 皮肤资源
+## Classic 与 Legacy 皮肤资源
 
-`osu-resource-legacy.dll` 从 [osu!resources](https://github.com/ppy/osu-resources) 的 `osu.Game.Resources.dll` 中提取 `Skins/Legacy`，保留原始文件内容并重新封装。Copyright (c) 2019 ppy Pty Ltd，依照 [CC BY-NC 4.0](https://github.com/ppy/osu-resources/blob/master/LICENCE.md) 提供，仅供非商业使用。
+`osu-resource-legacy.dll` 从 [osu!resources](https://github.com/ppy/osu-resources) 的 `osu.Game.Resources.dll` 中提取 `Skins/Legacy`，保留原始文件内容并重新封装。网页内置的 `legacy.osk` 从同一来源选取游戏贴图，附带 `skin.ini` 和资源声明。Copyright (c) 2019 ppy Pty Ltd，依照 [CC BY-NC 4.0](https://github.com/ppy/osu-resources/blob/master/LICENCE.md) 提供，仅供非商业使用。
 
 ## 回放字体与提示音
 

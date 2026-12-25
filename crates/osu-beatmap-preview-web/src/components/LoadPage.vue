@@ -1,9 +1,10 @@
 <script setup>
 // 加载页显式区分普通预览与回放，谱面文本和媒体包始终是独立的可选输入。
+import LegacySkinButton from './LegacySkinButton.vue';
 import { reactive, watch } from 'vue';
 import ReplayInput from './ReplayInput.vue';
 import {
-  CONVERT_MODES, clearLocalFile, clearSkinFile, loadPreview, progressDetail, progressLabel,
+  CONVERT_MODES, backToLoad, clearLocalFile, clearSkinFile, loadPreview, progressDetail, progressLabel,
   progressPercent, selectLocalFile, selectSkinFile, setPreviewType, state, replayRequested,
   checkRenderer, GPU_CHECK_URL,
 } from '../preview.js';
@@ -114,9 +115,13 @@ function removeFile(kind) {
                 class="block w-full min-w-0 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2.5 text-[13px] font-normal text-neutral-400 file:mr-2 file:h-7 file:rounded file:border-0 file:bg-neutral-800 file:px-2 file:text-[12px] file:font-bold file:text-white"
                 @change="onFileChange(kind, $event)">
             </label>
+            <div v-if="kind === 'osk'" class="flex items-center gap-2">
+              <LegacySkinButton @error="errors.osk = $event" />
+              <span class="text-[11px] text-neutral-500">内置贴图 · 仅供非商业使用</span>
+            </div>
             <p v-if="fileName(kind)" class="m-0 flex min-w-0 items-start gap-2 text-xs text-neutral-400">
               <span class="min-w-0 flex-1 break-all">{{ fileName(kind) }}</span>
-              <button type="button" :disabled="state.loading" class="shrink-0 font-bold text-[#ff5f45] hover:underline" @click="removeFile(kind)">移除 .{{ kind }}</button>
+              <button type="button" :disabled="state.loading" class="shrink-0 font-bold text-[#ff5f45] hover:underline" @click="removeFile(kind)">移除{{ kind === 'osk' ? '皮肤' : ` .${kind}` }}</button>
             </p>
             <p v-if="errors[kind]" role="alert" class="m-0 text-xs text-red-300">{{ errors[kind] }}</p>
           </div>
@@ -146,6 +151,7 @@ function removeFile(kind) {
       <div v-if="state.loading" class="mt-5" aria-live="polite">
         <div class="flex items-baseline justify-between gap-3 text-xs text-neutral-400">
           <span class="truncate">{{ progressLabel }}</span>
+          <button type="button" class="shrink-0 font-bold text-[#ff5f45] hover:underline" @click="backToLoad()">取消加载</button>
           <span v-if="progressDetail" class="shrink-0 font-mono text-[11px] text-neutral-500">
             {{ progressDetail }}
           </span>
