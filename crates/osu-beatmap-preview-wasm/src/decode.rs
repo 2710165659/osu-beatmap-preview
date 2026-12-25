@@ -25,11 +25,7 @@ use symphonia::core::probe::Hint;
 ///
 /// `extension` 只作为 symphonia 探测格式的提示（内容仍是最终依据）。
 pub fn decode_music(bytes: &[u8], extension: Option<&str>) -> Result<SampleData, String> {
-    let (stereo, sample_rate) = decode_stereo_f32(bytes, extension)?;
-    if stereo.is_empty() {
-        return Err("音乐解码结果为空".to_string());
-    }
-    Ok(SampleData::stereo(stereo, sample_rate))
+    StereoDecoder::new(bytes.to_vec(), extension)?.finish()
 }
 
 /// 解码打击音样本；任何失败都按静音处理（返回空样本），不影响其他音效。
@@ -37,10 +33,10 @@ pub fn decode_music(bytes: &[u8], extension: Option<&str>) -> Result<SampleData,
 /// `name` 决定是否需要整段循环（滑条滑行音、转盘旋转音），判定由 core 统一提供，
 /// 宿主不再各自猜名字。
 pub fn decode_sample(name: &str, bytes: &[u8], extension: Option<&str>) -> SampleData {
-    match decode_stereo_f32(bytes, extension) {
-        Ok((stereo, sample_rate)) => {
-            let loop_len = sample_loop_len(name, stereo.len() / 2);
-            SampleData::stereo(stereo, sample_rate).with_loop(loop_len)
+    match decode_music(bytes, extension) {
+        Ok(sample) => {
+            let loop_len = sample_loop_len(name, sample.frames());
+            sample.with_loop(loop_len)
         }
         Err(_) => SampleData::stereo(Vec::new(), SAMPLE_RATE),
     }
@@ -116,76 +112,110 @@ pub fn decode_image(bytes: &[u8]) -> Option<ImageData> {
 ///
 /// 声道数为 1 时复制成双声道；多声道取前两个声道（与 CLI 一致）。中途的坏包跳过，
 /// 读到流尾正常结束；完全解不出音频才报错。
-fn decode_stereo_f32(bytes: &[u8], extension: Option<&str>) -> Result<(Vec<f32>, u32), String> {
-    if bytes.is_empty() {
-        return Err("音频字节为空".to_string());
-    }
-    let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
-    let mut hint = Hint::new();
-    if let Some(extension) = extension {
-        hint.with_extension(extension);
-    }
-    let probed = symphonia::default::get_probe()
-        .format(
-            &hint,
-            stream,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
-        )
-        .map_err(|error| format!("音频格式无法识别：{error}"))?;
-    let mut format = probed.format;
-    let track = format
-        .default_track()
-        .ok_or_else(|| "音频没有可解码的轨道".to_string())?;
-    let track_id = track.id;
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|error| format!("音频编码不受支持：{error}"))?;
+pub(crate) struct StereoDecoder {
+    format: Box<dyn symphonia::core::formats::FormatReader>,
+    decoder: Box<dyn symphonia::core::codecs::Decoder>,
+    track_id: u32,
+    sample_rate: u32,
+    stereo: Vec<f32>,
+}
 
-    let mut sample_rate = 0_u32;
-    let mut stereo = Vec::new();
-    loop {
-        let packet = match format.next_packet() {
-            Ok(packet) => packet,
-            Err(SymphoniaError::IoError(error))
-                if error.kind() == std::io::ErrorKind::UnexpectedEof =>
-            {
-                break
+impl StereoDecoder {
+    pub(crate) fn new(bytes: Vec<u8>, extension: Option<&str>) -> Result<Self, String> {
+        if bytes.is_empty() {
+            return Err("音频字节为空".to_string());
+        }
+        let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+        let mut hint = Hint::new();
+        if let Some(extension) = extension {
+            hint.with_extension(extension);
+        }
+        let probed = symphonia::default::get_probe()
+            .format(
+                &hint,
+                stream,
+                &FormatOptions::default(),
+                &MetadataOptions::default(),
+            )
+            .map_err(|error| format!("音频格式无法识别：{error}"))?;
+        let format = probed.format;
+        let track = format
+            .default_track()
+            .ok_or_else(|| "音频没有可解码的轨道".to_string())?;
+        let track_id = track.id;
+        let decoder = symphonia::default::get_codecs()
+            .make(&track.codec_params, &DecoderOptions::default())
+            .map_err(|error| format!("音频编码不受支持：{error}"))?;
+
+        // 对有效的时长提示预留空间，避免长曲在 WASM 线性内存中反复扩容。
+        let frames = track.codec_params.n_frames.unwrap_or(0).min(48_000 * 300);
+        Ok(Self {
+            format,
+            decoder,
+            track_id,
+            sample_rate: 0,
+            stereo: Vec::with_capacity(frames as usize * 2),
+        })
+    }
+
+    /// 一个音频包是可中断边界。浏览器可在两次调用间处理输入、播放或取消。
+    pub(crate) fn read_packet(&mut self) -> Result<bool, String> {
+        loop {
+            let packet = match self.format.next_packet() {
+                Ok(packet) => packet,
+                Err(SymphoniaError::IoError(error))
+                    if error.kind() == std::io::ErrorKind::UnexpectedEof =>
+                {
+                    return Ok(false)
+                }
+                // 静音样本（argon pro 的 `*-sliderslide` 等）在部分文件里就是「解不出任何
+                // 音频页」；这类读到流尾的错误按已解出的内容收尾，不当成失败。
+                Err(SymphoniaError::IoError(_)) | Err(SymphoniaError::DecodeError(_)) => {
+                    return Ok(false)
+                }
+                Err(error) => return Err(format!("音频读取失败：{error}")),
+            };
+            if packet.track_id() != self.track_id {
+                continue;
             }
-            // 静音样本（argon pro 的 `*-sliderslide` 等）在部分文件里就是「解不出任何
-            // 音频页」；这类读到流尾的错误按已解出的内容收尾，不当成失败。
-            Err(SymphoniaError::IoError(_)) | Err(SymphoniaError::DecodeError(_)) => break,
-            Err(error) => return Err(format!("音频读取失败：{error}")),
-        };
-        if packet.track_id() != track_id {
-            continue;
+            let decoded = match self.decoder.decode(&packet) {
+                Ok(decoded) => decoded,
+                Err(SymphoniaError::DecodeError(_)) => continue,
+                Err(error) => return Err(format!("音频解码失败：{error}")),
+            };
+            let spec = *decoded.spec();
+            if spec.rate == 0 || spec.channels.count() == 0 {
+                return Err("音频采样格式无效".to_string());
+            }
+            if self.sample_rate != 0 && self.sample_rate != spec.rate {
+                return Err("音频中途改变采样率".to_string());
+            }
+            self.sample_rate = spec.rate;
+            let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+            buffer.copy_interleaved_ref(decoded);
+            append_stereo(buffer.samples(), spec.channels.count(), &mut self.stereo);
+            return Ok(true);
         }
-        let decoded = match decoder.decode(&packet) {
-            Ok(decoded) => decoded,
-            Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(error) => return Err(format!("音频解码失败：{error}")),
-        };
-        let spec = *decoded.spec();
-        if spec.rate == 0 || spec.channels.count() == 0 {
-            return Err("音频采样格式无效".to_string());
-        }
-        if sample_rate != 0 && sample_rate != spec.rate {
-            return Err("音频中途改变采样率".to_string());
-        }
-        sample_rate = spec.rate;
-        let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-        buffer.copy_interleaved_ref(decoded);
-        append_stereo(buffer.samples(), spec.channels.count(), &mut stereo);
     }
-    if sample_rate == 0 {
-        return Err("音频解码结果为空".to_string());
+
+    pub(crate) fn finish(mut self) -> Result<SampleData, String> {
+        while self.read_packet()? {}
+        self.into_sample()
     }
-    Ok((stereo, sample_rate))
+
+    pub(crate) fn into_sample(self) -> Result<SampleData, String> {
+        if self.sample_rate == 0 || self.stereo.is_empty() {
+            return Err("音乐解码结果为空".to_string());
+        }
+        Ok(SampleData::stereo(self.stereo, self.sample_rate))
+    }
 }
 
 /// 把任意声道数的交错采样整理成双声道交错。
 fn append_stereo(input: &[f32], channels: usize, output: &mut Vec<f32>) {
-    if channels == 1 {
+    if channels == 2 {
+        output.extend_from_slice(input);
+    } else if channels == 1 {
         output.reserve(input.len() * 2);
         for &sample in input {
             output.extend_from_slice(&[sample, sample]);
@@ -233,9 +263,12 @@ mod tests {
     /// 音乐解码：立体声、帧数与采样率都正确。
     #[test]
     fn music_decodes_to_stereo_frames() {
-        let sample = decode_music(&wav_bytes(8_000, 10), Some("wav")).expect("WAV 必须可解码");
+        let mut decoder = StereoDecoder::new(wav_bytes(8_000, 8_000), Some("wav")).unwrap();
+        assert!(decoder.read_packet().unwrap());
+        // 让出执行权后从下一包继续，不重复或遗漏暂停前的采样。
+        let sample = decoder.finish().unwrap();
         assert_eq!(sample.sample_rate, 8_000);
-        assert_eq!(sample.frames(), 10);
+        assert_eq!(sample.frames(), 8_000);
         assert_eq!(sample.loop_len, 0);
         // 双声道交错：偶数位是左声道。
         assert!(matches!(

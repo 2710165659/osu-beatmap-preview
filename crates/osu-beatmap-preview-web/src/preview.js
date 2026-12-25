@@ -14,7 +14,7 @@ import { onlineReplayQuery, fetchOnlineReplay } from './replay/remote.js';
 import { createReplayInput, resolveReplaySource, lookupReplayBeatmap } from './replay/load.js';
 import { createAudioContext, createAudioOutput } from './hitsound.js';
 import AUDIO_WORKLET_URL from './hitsound-worklet.js?worker&url';
-import { createLocalInputs, resolveBeatmapSource } from './beatmap/load.js';
+import { createLocalInputs, resolveBeatmapSource, yieldForPreview, prepareMedia } from './beatmap/load.js';
 import { createSkinInput, readSkinFile } from './skin/load.js';
 import { readPreviewLink, previewPath } from './navigation.js';
 import { backendLabel, checkRenderBackendAvailability, withRenderBackend, RENDER_BACKENDS } from './webgpu.js';
@@ -102,8 +102,8 @@ const FAST_FORWARD_SPEED = 3;
 const REWIND_INTERVAL = 120;
 const REWIND_STEP = 500;
 
-/** wasm 胶水代码必须和 .wasm 同目录加载，所以按运行时 URL 请求而不是打进 bundle。 */
-const WASM_URL = `${import.meta.env.BASE_URL}pkg/osu_beatmap_preview_wasm.js`;
+// 胶水脚本和 .wasm 同目录加载。绝对 URL 可避免开发服务器给 public 文件追加 ?import。
+const WASM_URL = new URL(import.meta.env.BASE_URL + 'pkg/osu_beatmap_preview_wasm.js', document.baseURI).href;
 
 // ---------------------------------------------------------------------------
 // 状态
@@ -759,8 +759,11 @@ function applyModOptions(wasm, mode) {
 
 /** 会话整体释放（换谱面、退回加载页）。 */
 function teardownSession() {
+  window.clearTimeout(renderRetry);
+  renderRetry = 0;
   releaseAudioOutput();
   session?.free?.();
+  releaseCanvas(canvasEl, state.activeBackend);
   session = null;
   state.activeBackend = '';
   state.rendererSwitching = false;
@@ -799,6 +802,12 @@ export function fitCanvasToViewport() {
   const scale = Math.min(availableWidth / sourceWidth, availableHeight / sourceHeight);
   canvasEl.style.width = `${Math.max(1, Math.floor(sourceWidth * scale))}px`;
   canvasEl.style.height = `${Math.max(1, Math.floor(sourceHeight * scale))}px`;
+}
+
+// WASM 释放完绘制资源后再归还浏览器上下文，避免连续预览等待 GC 回收旧画布。
+function releaseCanvas(canvas, backend) {
+  if (backend === 'webgl2') canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (backend === 'webgpu') canvas?.getContext('webgpu')?.unconfigure();
 }
 
 function createPreviewCanvas() {
@@ -1047,6 +1056,7 @@ export async function loadPreview() {
   loadAbort?.abort();
   loadAbort = new AbortController();
   const token = ++loadToken;
+  const { signal } = loadAbort;
   resetProgress(hasLocal ? 'transfer' : 'osu');
   state.preparingMedia = false;
   teardownSession();
@@ -1063,7 +1073,7 @@ export async function loadPreview() {
     if (remoteQuery) {
       state.status = '查询成绩并下载回放...';
       reportProgress({ phase: 'replay', message: state.status, source: 'local' });
-      replay = await fetchOnlineReplay(remoteQuery, wasm, loadAbort.signal);
+      replay = await fetchOnlineReplay(remoteQuery, wasm, signal);
       if (token !== loadToken) return;
       logLoad(`已选择成绩 ${replay.scoreId}`);
     }
@@ -1073,8 +1083,8 @@ export async function loadPreview() {
       return fetchFile(resolvedBid, options);
     };
     const source = replay
-      ? await resolveReplaySource({ wasm, replay, osuBytes, oszBytes, download, lookup: lookupReplayBeatmap, signal: loadAbort.signal })
-      : await resolveBeatmapSource({ wasm, osuBytes, oszBytes, bid, difficulty: state.localDifficulty, download: fetchBeatmap, signal: loadAbort.signal });
+      ? await resolveReplaySource({ wasm, replay, osuBytes, oszBytes, download, lookup: lookupReplayBeatmap, signal })
+      : await resolveBeatmapSource({ wasm, osuBytes, oszBytes, bid, difficulty: state.localDifficulty, download: fetchBeatmap, signal });
     if (token !== loadToken) return;
     const { bytes, selector } = source;
     sourceHasMusic = source.hasMusic;
@@ -1085,13 +1095,11 @@ export async function loadPreview() {
     // 4. 音频输出先建好：设备采样率要交给 WASM，混音结果才能直接播放。
     const audioContext = await createAudioContext(AUDIO_WORKLET_URL);
     pendingAudioContext = audioContext;
-    if (token !== loadToken) {
-      await audioContext?.close().catch(() => {});
-      return;
-    }
+    if (token !== loadToken) return;
 
     // 5. 文件进 WASM：解包、解码、混音、时钟都在里面。
     state.status = '准备会话...';
+    reportProgress({ phase: 'ready', message: state.status, source: 'local' });
     const { width, height } = RESOLUTIONS[state.resolution];
     const options = {
       ...selector,
@@ -1108,6 +1116,7 @@ export async function loadPreview() {
       storyboard: state.storyboard,
       showCursor: state.showCursor,
       showCatcher: state.showCatcher,
+      nextTask: () => yieldForPreview(signal),
       skinBytes: skinInput.current() ?? undefined,
       beatmapSkinOverride: state.beatmapSkinOverride,
     };
@@ -1122,8 +1131,9 @@ export async function loadPreview() {
       if (token === loadToken) logLoad(`${error}；正在尝试 WebGL 2`);
     });
     if (token !== loadToken) {
+      const backend = createdSession.backend();
       createdSession.free();
-      await audioContext?.close().catch(() => {});
+      releaseCanvas(canvas, backend);
       return;
     }
     session = createdSession;
@@ -1159,6 +1169,7 @@ export async function loadPreview() {
     pendingAudioContext = null;
     if (audioContext && !audioOutput) {
       await audioContext.close().catch(() => {});
+      if (token !== loadToken) return;
       state.hitsoundStatus = '音频输出不可用（所有音频节点均创建失败）';
       logPlay('音频输出不可用，将继续只播放画面');
     } else if (!audioContext) {
@@ -1191,7 +1202,7 @@ export async function loadPreview() {
     addGestureHints();
     if (state.preparingMedia) {
       state.status = '无音乐预览，资源后台加载中';
-      void loadMediaInBackground(bid, token, session, loadAbort.signal);
+      void loadMediaInBackground(bid, token, session, signal);
     }
     // 本地资源无法通过链接还原；在线成绩统一分享最终选中的成绩 ID。
     const path = hasLocal ? '/' : replay
@@ -1222,7 +1233,13 @@ async function loadMediaInBackground(bid, token, currentSession, signal) {
   try {
     const bytes = await fetchFile(bid, { signal });
     if (!current()) return;
-    withFrozenClock(() => currentSession.loadResources(bytes, bid));
+    reportProgress({ phase: 'ready', message: '正在解码谱面资源', source: 'local' });
+    const prepared = await prepareMedia(currentSession, bytes, bid, signal);
+    if (!current()) {
+      prepared.free();
+      return;
+    }
+    withFrozenClock(() => currentSession.applyResources(prepared));
     sourceHasMusic = true;
     syncMediaAvailability();
     state.status = '就绪';
@@ -1532,10 +1549,12 @@ export async function setRenderBackend(preference) {
     });
     if (token !== loadToken || session !== current) {
       prepared.renderer.free();
+      releaseCanvas(prepared.canvas, prepared.backend);
       return;
     }
     withFrozenClock(() => {
       current.replaceRenderer(prepared.renderer);
+      releaseCanvas(canvasEl, state.activeBackend);
       commitCanvas(prepared.canvas);
       state.activeBackend = prepared.backend;
       state.rendered = false;
@@ -1790,15 +1809,15 @@ export function setSheetOpen(open) {
 }
 
 export function backToLoad(clearUrl = true) {
-  playState(false);
-  cancelArrowHold();
+  // 先取消下载与分段解码。退出时不再向即将释放的画布提交暂停帧。
+  loadToken += 1;
+  loadAbort?.abort();
+  loadAbort = null;
+  state.playing = false;
   cancelAnimationFrame(animation);
   removeGestureHints();
   teardownSession();
-  // 还在飞的下载要一并中止：否则它回来时会往已经清空的播放页写状态。
-  loadAbort?.abort();
-  loadAbort = null;
-  loadToken += 1;
+  cancelArrowHold();
   stopProgressPolling();
   resetProgress();
   state.loading = false;

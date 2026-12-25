@@ -315,7 +315,7 @@ fn read_archive(
 
     // 自带音效：按候选名匹配同名条目（`sample_entry_matches`），限额防炸包；
     // 单个条目损坏只影响这一个音效（解码阶段按静音处理）。
-    let audio_name = audio_entry.name.to_ascii_lowercase();
+    let audio_name = &audio_entry.name;
     let mut total = 0_u64;
     let storyboard = osu_beatmap_preview_core::storyboard::parse_storyboard(
         &String::from_utf8_lossy(&content.beatmap),
@@ -341,32 +341,37 @@ fn read_archive(
     if matches!(selector, DifficultySelector::ByChecksum(_)) {
         sample_names.extend(["combobreak", "failsound"]);
     }
+    // 只遍历一次目录。对每个候选反复 by_index 会在主线程上为所有压缩条目反复创建解码器。
+    let mut entries = Vec::new();
+    if !sample_names.is_empty() {
+        for index in 0..archive.len() {
+            let entry = archive
+                .by_index_raw(index)
+                .map_err(|error| format!(".osz 条目读取失败：{error}"))?;
+            if !entry.is_dir()
+                && entry.size() <= MAX_SAMPLE_BYTES
+                && !entry.name().eq_ignore_ascii_case(audio_name)
+            {
+                entries.push((index, entry.name().to_owned()));
+            }
+        }
+    }
     for candidate in sample_names {
         if content.samples.len() >= MAX_SAMPLE_ENTRIES || total >= MAX_SAMPLE_TOTAL_BYTES {
             break;
         }
-        for index in 0..archive.len() {
-            // 先只取名字与大小（`ZipFile` 借用在此结束），再决定要不要读字节。
-            let (name, size) = match archive.by_index(index) {
-                Ok(entry) if !entry.is_dir() => (entry.name().to_string(), entry.size()),
-                Ok(_) => continue,
-                Err(error) => return Err(format!(".osz 条目读取失败：{error}")),
-            };
-            if name.to_ascii_lowercase() == audio_name {
+        for (index, name) in &entries {
+            if !sample_entry_matches(name, candidate)
+                || content.samples.iter().any(|(seen, _)| seen == name)
+            {
                 continue;
             }
-            if size > MAX_SAMPLE_BYTES || !sample_entry_matches(&name, candidate) {
-                continue;
-            }
-            if content.samples.iter().any(|(seen, _)| seen == &name) {
-                continue;
-            }
-            let raw = match read_entry(&mut archive, index, MAX_SAMPLE_BYTES) {
+            let raw = match read_entry(&mut archive, *index, MAX_SAMPLE_BYTES) {
                 Ok(raw) => raw,
                 Err(_) => continue,
             };
             total += raw.len() as u64;
-            content.samples.push((name, raw));
+            content.samples.push((name.clone(), raw));
             break;
         }
     }

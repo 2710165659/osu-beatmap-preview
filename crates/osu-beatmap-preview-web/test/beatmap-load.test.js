@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createLocalInputs, resolveBeatmapSource } from '../src/beatmap/load.js';
+import { createLocalInputs, resolveBeatmapSource, prepareMedia } from '../src/beatmap/load.js';
 
 test('普通预览支持 OSU、OSZ、双文件与在线下载，BID 优先于难度选择', async () => {
   const osu = new Uint8Array([1]);
@@ -47,4 +47,22 @@ test('独立文件可同时保留，清除与过期解析不会覆盖新选择',
   assert.equal(controller.current().osuBytes, null);
   assert.equal(state.localOszName, 'new.osz');
   assert.equal(state.localOszSelecting, false);
+});
+
+test('退出后中断旧会话的媒体解码，新会话可立即准备资源', async () => {
+  const old = new AbortController();
+  const next = new AbortController();
+  const session = {
+    async prepareResources(bytes, bid, nextTask) {
+      if (bid === '1') old.abort();
+      await nextTask();
+      return bid;
+    },
+  };
+  const bytes = new Uint8Array([42]);
+  await Promise.all([
+    assert.rejects(prepareMedia(session, bytes, '1', old.signal), { name: 'AbortError' }),
+    prepareMedia(session, bytes, '2', next.signal).then(bid => assert.equal(bid, '2')),
+  ]);
+  await assert.rejects(prepareMedia(null, bytes, '1', old.signal), { name: 'AbortError' });
 });

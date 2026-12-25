@@ -11,7 +11,7 @@
 //! 「静音 WAV + `<audio>` 元素」这类假时钟。
 
 #[cfg(target_arch = "wasm32")]
-use wasm_bindgen::prelude::*;
+use wasm_bindgen::{prelude::*, JsCast};
 
 pub mod archive;
 pub mod decode;
@@ -113,7 +113,7 @@ impl WebGpuSession {
             |r| archive::DifficultySelector::ByChecksum(r.header.beatmap_md5.clone()),
         );
         let external_osu = option_bytes(&options, "osuBytes")?;
-        let content =
+        let mut content =
             archive::read_input_with_osu(&bytes, external_osu.as_deref(), &selector, true)
                 .map_err(|error| JsValue::from_str(&error))?;
         if replay.is_some() && content.audio.is_none() {
@@ -173,6 +173,10 @@ impl WebGpuSession {
             }
         }
         let use_beatmap_samples = option_bool(&options, "beatmapHitsound").unwrap_or(true);
+        let next_task = js_sys::Reflect::get(&options, &JsValue::from_str("nextTask"))
+            .ok()
+            .and_then(|value| value.dyn_into::<js_sys::Function>().ok());
+        resources::yield_task(next_task.as_ref()).await?;
         let skin_bytes = option_bytes(&options, "skinBytes")?;
         let beatmap_skin_override = option_bool(&options, "beatmapSkinOverride").unwrap_or(false);
 
@@ -220,14 +224,15 @@ impl WebGpuSession {
 
         // 音乐解码失败是致命错误（没有声音的整包预览没有意义）；
         // 单独的 `.osu` 没有音乐，时钟照常自驱。
-        if let Some(audio) = content.audio.as_deref() {
-            let music = decode::decode_music(audio, extension_of(&content.audio_name))
-                .map_err(|error| JsValue::from_str(&error))?;
+        resources::yield_task(next_task.as_ref()).await?;
+        if let Some(music) = resources::decode_music(&mut content, next_task.as_ref()).await? {
             session.set_music(Some(music));
         }
         load_samples(&mut session, &content.samples, use_beatmap_samples);
         let mut skins = SessionSkins::new(skin_bytes, osz_bytes, beatmap_skin_override);
+        resources::yield_task(next_task.as_ref()).await?;
         skins.apply(&mut session)?;
+        resources::yield_task(next_task.as_ref()).await?;
 
         let (width, height) = session.options().render.dimensions();
         let backend = js_sys::Reflect::get(&options, &JsValue::from_str("backend"))
@@ -826,7 +831,6 @@ fn option_bool(options: &JsValue, key: &str) -> Option<bool> {
 /// 字节参数显式检查类型，避免把无效外部谱面静默当成未提供。
 #[cfg(target_arch = "wasm32")]
 fn option_bytes(options: &JsValue, key: &str) -> Result<Option<Vec<u8>>, JsValue> {
-    use wasm_bindgen::JsCast;
     if options.is_undefined() || options.is_null() {
         return Ok(None);
     }
@@ -837,7 +841,7 @@ fn option_bytes(options: &JsValue, key: &str) -> Result<Option<Vec<u8>>, JsValue
     if !value.is_instance_of::<js_sys::Uint8Array>() {
         return Err(JsValue::from_str(&format!("{key} 必须是 Uint8Array")));
     }
-    Ok(Some(js_sys::Uint8Array::new(&value).to_vec()))
+    Ok(Some(value.unchecked_into::<js_sys::Uint8Array>().to_vec()))
 }
 
 /// 条目扩展名（小写、不含点），用作 symphonia 的格式提示。

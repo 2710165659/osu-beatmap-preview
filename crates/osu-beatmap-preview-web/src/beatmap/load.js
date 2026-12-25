@@ -49,3 +49,14 @@ export async function resolveBeatmapSource({ wasm, osuBytes, oszBytes, bid, diff
   const bytes = oszBytes ?? osuBytes ?? await download(bid, { signal });
   return { bytes, selector, info: wasm.beatmapInfo(bytes, selector), hasMusic: Boolean(oszBytes) };
 }
+
+// 必须让出一个浏览器任务，只等微任务会一直挡住输入和绘制。
+export async function yieldForPreview(signal) {
+  await new Promise(resolve => setTimeout(resolve, 0));
+  if (signal.aborted) throw new DOMException('加载已取消', 'AbortError');
+}
+
+export async function prepareMedia(session, bytes, bid, signal) {
+  await yieldForPreview(signal);
+  return session.prepareResources(bytes, bid, () => yieldForPreview(signal));
+}
