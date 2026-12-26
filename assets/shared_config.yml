@@ -14,7 +14,8 @@ render:
         IMAGES_PER_ROW: 8 # 每行图片数
       style:
         SHOW_CURSOR: false # 是否显示自动光标
-        CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        GAMEPLAY_CURSOR_SIZE: 1.0 # 游玩时的光标大小（0.1～2.0）
+        AUTO_CURSOR_SIZE: true # 是否根据谱面圈大小调整光标与拖影
         HIT_ANIMATIONS: false # 是否启用击打动画
         HIT_LIGHTING: false # 击打闪光
         MS_PER_IMAGE: 400 # 同一行相邻图片之间的时间间隔，单位毫秒
@@ -26,7 +27,8 @@ render:
         IMAGES_PER_ROW: 2 # 动画画面每行包含的游玩区域数
       style:
         SHOW_CURSOR: false # 是否显示自动光标
-        CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        GAMEPLAY_CURSOR_SIZE: 1.0 # 游玩时的光标大小（0.1～2.0）
+        AUTO_CURSOR_SIZE: true # 是否根据谱面圈大小调整光标与拖影
         HIT_ANIMATIONS: false # 是否启用击打动画
         HIT_LIGHTING: false # 是否启用击打闪光
         DURATION_MS: 5000 # 每个游玩区域覆盖的谱面时长
@@ -36,7 +38,8 @@ render:
       SCALE: 1.0 # 输出缩放倍率，在绘制前作用于全部像素尺寸
       style:
         SHOW_CURSOR: false # 是否显示自动光标
-        CURSOR_SCALE: 1.0 # 光标与拖尾的大小倍率
+        GAMEPLAY_CURSOR_SIZE: 1.0 # 游玩时的光标大小（0.1～2.0）
+        AUTO_CURSOR_SIZE: true # 是否根据谱面圈大小调整光标与拖影
         HIT_ANIMATIONS: false # 命中后播放皮肤动画，关闭时整体快速淡出
         HIT_LIGHTING: false # 启用命中光效
         FPS: 15 # MP4 帧率

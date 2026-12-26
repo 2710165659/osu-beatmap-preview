@@ -637,6 +637,7 @@ mod tests {
                 slider_supersample: 1,
                 show_cursor: false,
                 cursor_scale: 1.0,
+                auto_cursor_size: true,
             },
             Some(&skin),
         );

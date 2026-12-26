@@ -202,12 +202,18 @@ pub struct RenderContext {
     /// 外部加载的 osu! 皮肤，为 None 时保持默认程序化渲染。
     pub custom_skin: Option<Arc<crate::skin::Skin>>,
     pub show_cursor: bool,
-    cursor_scale: f64,
 }
 
 impl RenderContext {
     pub(crate) fn cursor_scale(&self) -> f64 {
-        self.frame_layout.scale * self.cursor_scale
+        let mut scale = self.frame_layout.scale * self.style.cursor_scale;
+        if self.style.auto_cursor_size {
+            // lazer 的光标使用 Mod 生效后的 CS，但不包含旧版判定半径的舍入补偿。
+            let cs_scale = self.settings.object_scale as f32
+                / super::constants::BROKEN_GAMEFIELD_ROUNDING_ALLOWANCE as f32;
+            scale *= f64::from(1.8 * cs_scale);
+        }
+        scale
     }
 
     pub fn slider_body_widths(&self, legacy: bool) -> (f64, f64) {
@@ -563,7 +569,6 @@ fn build_context(
             .then(super::autoplay::AutoplayCache::new),
         custom_skin: None,
         show_cursor: style.show_cursor,
-        cursor_scale: style.cursor_scale,
     }
 }
 

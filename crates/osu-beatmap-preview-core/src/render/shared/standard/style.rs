@@ -10,6 +10,7 @@ pub struct StandardRenderStyle {
     pub slider_supersample: i64,
     pub show_cursor: bool,
     pub cursor_scale: f64,
+    pub auto_cursor_size: bool,
 }
 
 impl StandardRenderStyle {
@@ -28,19 +29,42 @@ impl StandardRenderStyle {
             // 视频没有独立超采样配置，保留默认 2 倍，不借用 PNG 的独立设置。
             OutputFormat::Mp4 => (standard_constants::mp4::style::IMAGE_BACKGROUND_COLOR, 2),
         };
+        let (show_cursor, size, auto_cursor_size) = match format {
+            OutputFormat::Png => {
+                let style = &standard.png.style;
+                (
+                    style.SHOW_CURSOR,
+                    style.GAMEPLAY_CURSOR_SIZE,
+                    style.AUTO_CURSOR_SIZE,
+                )
+            }
+            OutputFormat::Gif => {
+                let style = &standard.gif.style;
+                (
+                    style.SHOW_CURSOR,
+                    style.GAMEPLAY_CURSOR_SIZE,
+                    style.AUTO_CURSOR_SIZE,
+                )
+            }
+            OutputFormat::Mp4 => {
+                let style = &standard.mp4.style;
+                (
+                    style.SHOW_CURSOR,
+                    style.GAMEPLAY_CURSOR_SIZE,
+                    style.AUTO_CURSOR_SIZE,
+                )
+            }
+        };
         Self {
             background_color,
             slider_supersample,
-            show_cursor: match format {
-                OutputFormat::Png => standard.png.style.SHOW_CURSOR,
-                OutputFormat::Gif => standard.gif.style.SHOW_CURSOR,
-                OutputFormat::Mp4 => standard.mp4.style.SHOW_CURSOR,
+            show_cursor,
+            cursor_scale: if size.is_finite() {
+                size.clamp(0.1, 2.0)
+            } else {
+                1.0
             },
-            cursor_scale: match format {
-                OutputFormat::Png => standard.png.style.CURSOR_SCALE,
-                OutputFormat::Gif => standard.gif.style.CURSOR_SCALE,
-                OutputFormat::Mp4 => standard.mp4.style.CURSOR_SCALE,
-            },
+            auto_cursor_size,
         }
     }
 }

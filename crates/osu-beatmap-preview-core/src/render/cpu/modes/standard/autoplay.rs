@@ -618,6 +618,8 @@ mod tests {
     fn cursor_hits_circles_waits_and_supports_out_of_order_queries() {
         let mods = parse_mods(&["HR".into()]).unwrap();
         let context = context("100,100,1000,1,0\n400,200,4000,1,0", &mods);
+        // HR 将 CS4 调整至 5.2；光标倍率不应包含判定半径的 1.00041 补偿。
+        assert!((context.cursor_scale() / context.frame_layout.scale - 0.8748).abs() < 1e-6);
         let cursor = context.autoplay.as_ref().unwrap().get(&context);
         for index in [1, 0, 1] {
             let object = &context.hit_objects[index];
@@ -672,6 +674,10 @@ mod tests {
         let formats = [OutputFormat::Png, OutputFormat::Gif, OutputFormat::Mp4];
         for enabled_format in formats {
             let mut config = crate::config::CoreConfig::default();
+            config.render.standard.png.SCALE = 0.75;
+            config.render.standard.gif.style.GAMEPLAY_CURSOR_SIZE = 1.25;
+            config.render.standard.gif.style.AUTO_CURSOR_SIZE = false;
+            config.render.standard.mp4.style.GAMEPLAY_CURSOR_SIZE = 0.8;
             config.render.standard.png.style.SHOW_CURSOR = enabled_format == OutputFormat::Png;
             config.render.standard.gif.style.SHOW_CURSOR = enabled_format == OutputFormat::Gif;
             config.render.standard.mp4.style.SHOW_CURSOR = enabled_format == OutputFormat::Mp4;
@@ -684,6 +690,12 @@ mod tests {
                         TimeAxis::new(0),
                         format,
                     );
+                    let expected = match format {
+                        OutputFormat::Png => 0.75 * 1.026,
+                        OutputFormat::Gif => 1.25,
+                        OutputFormat::Mp4 => 0.8 * 1.026,
+                    };
+                    assert!((context.cursor_scale() - 0.8 * expected).abs() < 1e-6);
                     assert_eq!(context.show_cursor, format == enabled_format);
                     assert_eq!(context.autoplay.is_some(), format == enabled_format);
                 }

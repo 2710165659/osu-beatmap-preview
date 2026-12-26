@@ -438,8 +438,17 @@ fn merge_values(base: &mut Value, overlay: &Value, path: &str) -> Result<(), Str
         ));
     };
     for (key, overlay_value) in overlay_object {
+        // 旧配置与新字段共用同一项，避免重复缩放或产生不同的配置目录。
+        let key = if key == "CURSOR_SCALE" && base_object.contains_key("GAMEPLAY_CURSOR_SIZE") {
+            if overlay_object.contains_key("GAMEPLAY_CURSOR_SIZE") {
+                continue;
+            }
+            "GAMEPLAY_CURSOR_SIZE"
+        } else {
+            key.as_str()
+        };
         let child_path = if path.is_empty() {
-            key.clone()
+            key.to_owned()
         } else {
             format!("{path}.{key}")
         };
@@ -629,6 +638,14 @@ mod tests {
         scale_override: Option<f64>,
     ) -> Result<super::RuntimeConfig, String> {
         super::load_layers(cli_value, true, scale_override).map(|snapshot| snapshot.runtime)
+    }
+
+    #[test]
+    fn legacy_cursor_scale_maps_to_the_same_output_variant() {
+        let old = "render: {standard: {mp4: {style: {CURSOR_SCALE: 1.25}}}}";
+        let current = old.replace("CURSOR_SCALE", "GAMEPLAY_CURSOR_SIZE");
+        assert_eq!(variant(old).unwrap().hash, variant(&current).unwrap().hash);
+        assert!(variant(&old.replace("1.25", "1.0")).is_none());
     }
 
     #[test]
