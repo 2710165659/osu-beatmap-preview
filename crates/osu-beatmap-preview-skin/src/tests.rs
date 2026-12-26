@@ -111,6 +111,35 @@ fn only_mode_specific_beatmap_resources_or_combo_font_enable_classic() {
 }
 
 #[test]
+fn cursor_middle_stays_with_cursor_while_trail_and_smoke_fall_back_independently() {
+    let mut user = textures(&["cursor", "cursor@2x", "cursor-smoke@2x", "star2"]);
+    let mut classic = textures(&["cursormiddle", "cursortrail"]);
+    let load = |user: &mut MemorySkinSource, classic: &mut MemorySkinSource| {
+        STANDARD
+            .load(Some(user), None, Some(classic), SkinUsage::Replay)
+            .skin
+            .common
+    };
+    let assets = load(&mut user, &mut classic);
+    assert_eq!(assets.cursor.unwrap().logical_size(), [2., 1.]);
+    assert!(assets.cursor_middle.is_none());
+    assert_eq!(assets.cursor_trail.unwrap().origin, SkinOrigin::Classic);
+    assert_eq!(assets.cursor_smoke.unwrap().logical_size(), [2., 1.]);
+    assert!(assets.cursor_particles.is_some());
+
+    // 透明中层仍标识连续拖影。谱面只覆盖主光标时不能沿用用户皮肤的中层。
+    let mut user = textures(&["cursor", "cursormiddle@2x"]);
+    assert!(load(&mut user, &mut classic).cursor_middle.is_some());
+    let mut map = textures(&["cursor"]);
+    let assets = STANDARD
+        .load(Some(&mut user), Some(&mut map), None, SkinUsage::Replay)
+        .skin
+        .common;
+    assert_eq!(assets.cursor.unwrap().origin, SkinOrigin::Beatmap);
+    assert!(assets.cursor_middle.is_none());
+}
+
+#[test]
 fn slider_prefix_uses_circle_provider_but_lookups_cross_layers() {
     let mut user = textures(&["hitcircle", "sliderstartcircle", "hitcircleoverlay"]);
     let mut map = textures(&["hitcircleoverlay"]);

@@ -39,6 +39,7 @@ pub struct CommonSkinAssets {
     pub cursor_middle: Option<SkinSprite>,
     pub cursor_trail: Option<SkinSprite>,
     pub cursor_smoke: Option<SkinSprite>,
+    pub cursor_particles: Option<SkinSprite>,
     pub scorebar_bg: Option<SkinSprite>,
     pub scorebar_colour: Option<SkinAnimation>,
     pub scorebar_ki: Option<SkinSprite>,

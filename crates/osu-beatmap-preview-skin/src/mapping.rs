@@ -77,8 +77,16 @@ fn map_common(
     let mut common = CommonSkinAssets::default();
     if usage == SkinUsage::Full || (mode == GameMode::Standard && usage.player()) {
         common.cursor = loader.sprite("cursor");
-        common.cursor_middle = loader.sprite("cursormiddle");
+        // 中层必须来自主光标所在的皮肤，透明占位也会启用连续拖影。拖影贴图独立回退。
+        common.cursor_middle = common
+            .cursor
+            .as_ref()
+            .and_then(|cursor| loader.sprite_from(cursor.origin, "cursormiddle"));
         common.cursor_trail = loader.sprite("cursortrail");
+        common.cursor_particles = loader.sprite("star2");
+    }
+    if usage == SkinUsage::Full || (mode == GameMode::Standard && usage == SkinUsage::Replay) {
+        common.cursor_smoke = loader.sprite("cursor-smoke");
     }
     if usage.feedback() {
         let fonts = &config.fonts;
@@ -116,7 +124,6 @@ fn map_common(
     }
     if usage == SkinUsage::Full {
         common.hit_300g = loader.animation("hit300g");
-        common.cursor_smoke = loader.sprite("cursor-smoke");
         common.hit_100k = loader.animation("hit100k");
         common.hit_300k = loader.animation("hit300k");
         common.count_ready = loader.sprite("ready");
