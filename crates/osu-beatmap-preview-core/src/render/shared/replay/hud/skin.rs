@@ -1,4 +1,4 @@
-//! 通用 HUD 的皮肤贴图绘制: 血条, 分数, 准确度与连击数字.
+//! 通用 HUD 的皮肤血条、分数、准确率及评级贴图。
 
 use super::OverlayCanvas;
 use crate::render::scene::{SceneRect, SpriteSpec};
@@ -6,7 +6,8 @@ use crate::render::skin::centered;
 use crate::render::skin::digits::{draw_digits, TextAlign};
 use crate::skin::SkinAnimationMode;
 
-const SCOREBAR_COLOUR_OFFSET: [f32; 2] = [3.0, 10.0];
+const LEGACY_HEIGHT: f32 = 768.0;
+const POSITION_SCALE: f32 = LEGACY_HEIGHT / 480.0;
 const DEFAULT_SCOREBAR_FPS: f64 = 60.0;
 
 pub(super) fn draw_health(
@@ -19,8 +20,22 @@ pub(super) fn draw_health(
         return false;
     };
     let common = &skin.common;
-    let Some(colour_anim) = common.scorebar_colour.as_ref() else {
+    if common.scorebar_bg.is_none() && common.scorebar_colour.is_none() {
         return false;
+    }
+    // 血条贴图按 768 高等比绘制，背景可能包含整幅游玩区域的边框。
+    let hud_scale = crate::render::geometry::preview_frame_size(scale).1 as f32 / LEGACY_HEIGHT;
+    if hud_scale <= 0.0 {
+        return true;
+    }
+    if let Some(bg) = common.scorebar_bg.as_ref() {
+        target.skin_sprite(
+            bg,
+            top_left([0.0; 2], bg.logical_size().map(|v| v * hud_scale)),
+        );
+    }
+    let Some(colour_anim) = common.scorebar_colour.as_ref() else {
+        return true;
     };
     let default_fps = skin
         .config
@@ -32,34 +47,32 @@ pub(super) fn draw_health(
         default_fps,
         SkinAnimationMode::Loop,
     ) else {
-        return false;
+        return true;
     };
 
-    let hud_scale = scale as f32;
-    if hud_scale <= 0.0 {
-        return true;
-    }
-
-    if let Some(bg) = common.scorebar_bg.as_ref() {
-        let [w, h] = bg.logical_size();
-        target.skin_sprite(bg, top_left([0.0, 0.0], [w * hud_scale, h * hud_scale]));
-    }
-
+    // 全透明 marker 仍然表示新版血条，两种样式的位置均基于 480 高坐标。
+    let modern = common.scorebar_marker.is_some();
+    let offset = if modern { [7.5, 7.8] } else { [3.0, 10.0] };
+    let [x, y] = offset.map(|v| v * POSITION_SCALE * hud_scale);
+    let tint = if modern {
+        super::legacy_health_tint(health)
+    } else {
+        [255; 3]
+    };
     let health = health.clamp(0.0, 1.0) as f32;
-    let colour_x = SCOREBAR_COLOUR_OFFSET[0] * hud_scale;
-    let colour_y = SCOREBAR_COLOUR_OFFSET[1] * hud_scale;
-    let [w, h] = colour.logical_size();
-    let bar_w = w * hud_scale;
+    // LegacyFill 用首帧的尺寸固定遮罩，动画各帧保留自身尺寸。
+    let [w, h] = colour_anim.frames()[0].logical_size();
+    let fill_w = w * hud_scale * health;
     let bar_h = h * hud_scale;
-    let fill_w = bar_w * health;
-
     if fill_w > 0.0 && bar_h > 0.0 {
+        let mut spec = top_left([x, y], colour.logical_size().map(|v| v * hud_scale));
+        spec.color[..3].copy_from_slice(&tint);
         target.skin_sprite_clipped(
             colour,
-            top_left([colour_x, colour_y], [bar_w, bar_h]),
+            spec,
             SceneRect {
-                x: colour_x,
-                y: colour_y,
+                x,
+                y,
                 width: fill_w,
                 height: bar_h,
             },
@@ -86,13 +99,11 @@ pub(super) fn draw_health(
         if let Some(marker) = marker {
             let [mw, mh] = marker.logical_size();
             let pulse_scale = hud_scale * (1.0 + 0.2 * pulse.clamp(0.0, 1.0) as f32);
-            target.skin_sprite(
-                marker,
-                centered(
-                    [colour_x + fill_w, colour_y + bar_h * 0.5],
-                    [mw * pulse_scale, mh * pulse_scale],
-                ),
-            );
+            let marker_y = if modern { y + bar_h * 0.5 } else { y };
+            let mut spec = centered([x + fill_w, marker_y], [mw * pulse_scale, mh * pulse_scale]);
+            spec.color[..3].copy_from_slice(&tint);
+            spec.additive = modern && health >= 0.5;
+            target.skin_sprite(marker, spec);
         }
     }
 
@@ -104,7 +115,7 @@ pub(super) fn draw_score(
     text: &str,
     anchor: [i64; 2],
     scale: f64,
-) -> Option<f32> {
+) -> Option<[f32; 2]> {
     let skin = target.skin().cloned()?;
     draw_digits(
         target,
@@ -112,50 +123,38 @@ pub(super) fn draw_score(
         text,
         skin.config.fonts.score_overlap,
         anchor.map(|v| v as f32),
-        TextAlign::TopRight,
-        scale as f32,
+        TextAlign::ScoreRight,
+        [scale as f32; 2],
         [255; 4],
+        false,
     )
 }
 
-pub(super) fn draw_combo(
+pub(super) fn draw_rank(
     target: &mut impl OverlayCanvas,
-    text: &str,
-    anchor: [i64; 2],
-    center: bool,
-    scale: f64,
-    color: [u8; 4],
+    rank: &str,
+    right: f32,
+    center_y: f32,
+    height: f32,
 ) -> bool {
     let Some(skin) = target.skin().cloned() else {
         return false;
     };
-    let align = if center {
-        TextAlign::Center
-    } else {
-        TextAlign::BottomLeft
+    let Some(sprite) = skin.common.ranks.get(rank) else {
+        return false;
     };
-    let fonts = &skin.config.fonts;
-    let candidates = [
-        (&skin.common.combo_digits, fonts.combo_overlap),
-        (&skin.common.score_digits, fonts.score_overlap),
-    ];
-    for (digits, overlap) in candidates {
-        if draw_digits(
-            target,
-            digits,
-            text,
-            overlap,
-            anchor.map(|v| v as f32),
-            align,
-            scale as f32,
-            color,
-        )
-        .is_some()
-        {
-            return true;
-        }
+    let [w, h] = sprite.logical_size();
+    let [top, bottom] = sprite.glyph_bounds();
+    if sprite.transparent || bottom <= top {
+        return true;
     }
-    false
+    let scale = height / (bottom - top);
+    let center = [
+        right - w * scale * 0.5,
+        center_y + (h - top - bottom) * scale * 0.5,
+    ];
+    target.skin_sprite(sprite, centered(center, [w * scale, h * scale]));
+    true
 }
 
 fn top_left(position: [f32; 2], size: [f32; 2]) -> SpriteSpec {

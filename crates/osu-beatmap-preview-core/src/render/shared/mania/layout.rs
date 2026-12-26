@@ -45,7 +45,7 @@ pub(crate) struct ManiaResolvedSkin {
     pub barline_color: Rgba,
     pub barline_height: f32,
     #[cfg(feature = "replay")]
-    pub hold_color: Rgba,
+    pub combo_break_color: Rgba,
     pub judgement_line_color: Rgba,
     pub notes: Vec<NoteStyle>,
     pub lighting_scales: Vec<[f32; 2]>,
@@ -53,6 +53,9 @@ pub(crate) struct ManiaResolvedSkin {
     pub anim_fps: f64,
     /// 480 高逻辑坐标到输出像素的比例。
     pub unit_scale: f32,
+    /// 判定和连击的贴图按 768 高缩放，位置仍使用 480 高坐标。
+    #[cfg(feature = "replay")]
+    pub texture_scale: f32,
 }
 
 impl ManiaResolvedSkin {
@@ -252,15 +255,15 @@ impl ManiaResolvedSkin {
                 .filter(|v| v.is_finite() && *v >= 0.0)
                 .unwrap_or(1.2),
             #[cfg(feature = "replay")]
-            hold_color: ext
-                .and_then(|c| c.colour_hold)
-                .unwrap_or([255, 191, 51, 255]),
+            combo_break_color: ext.and_then(|c| c.colour_break).unwrap_or([255, 0, 0, 255]),
             judgement_line_color,
             notes,
             lighting_scales,
             light_fps,
             anim_fps,
             unit_scale,
+            #[cfg(feature = "replay")]
+            texture_scale,
         }
     }
 

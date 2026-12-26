@@ -213,6 +213,10 @@ impl ReplayRenderPlan {
             ],
         );
         hud.combo_center = Some(combo_center);
+        if let Some(resolved) = &resolved_skin {
+            hud.combo_skin_scale = resolved.texture_scale;
+            hud.combo_break_color = resolved.combo_break_color;
+        }
         hud.hit_error_bottom = 8.0;
         let visibility =
             VisibilityTimeline::from_replay(&gameplay, &prepared.beatmap.break_periods);
@@ -483,11 +487,7 @@ impl ReplayRenderPlan {
                 effects.draw(scene, time as f64, l);
             }
         }
-        let holding = self.activity.as_ref().is_some_and(|activity| {
-            (0..activity.lane_count())
-                .any(|lane| activity.active_hold_elapsed(lane, time as f64).is_some())
-        });
-        hud::draw_with_combo_color(
+        hud::draw(
             scene,
             HudLayout {
                 width: l.image_width,
@@ -502,11 +502,6 @@ impl ReplayRenderPlan {
                 .last_end
                 .max(self.gameplay.settlement_time)
                 .ceil() as i64,
-            if holding {
-                resolved.hold_color
-            } else {
-                [255; 4]
-            },
         );
     }
 

@@ -155,23 +155,6 @@ impl LaneActivity {
         })
     }
 
-    #[cfg(feature = "replay")]
-    pub fn active_hold_elapsed(&self, lane: usize, time_ms: f64) -> Option<f64> {
-        let holds = self.holds.get(lane)?;
-        let max_ends = self.hold_max_end.get(lane)?;
-        let count = holds.partition_point(|&(start, _)| start <= time_ms);
-        for i in (0..count).rev() {
-            if max_ends[i] < time_ms {
-                break;
-            }
-            let (start, end) = holds[i];
-            if time_ms <= end {
-                return Some(time_ms - start);
-            }
-        }
-        None
-    }
-
     /// 普通预览根据当前打击与长条区间推算按下掩码。
     pub fn pressed_mask(&self, time_ms: f64) -> u32 {
         let mut mask = 0u32;

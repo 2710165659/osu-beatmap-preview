@@ -2,6 +2,7 @@
 //!
 //! 血条用代码近似 LegacyHealthDisplay 的窄条样式并贴合左上角；
 //! 判定条是带命中窗口配色的细横轴，叠加逐次判定刻度与平均偏移标记。
+mod combo;
 mod skin;
 
 use super::overlay::OverlayCanvas;
@@ -15,6 +16,9 @@ use std::sync::Arc;
 
 pub(crate) struct HudVisuals {
     pub font: Option<super::font::ArgonFont>,
+    combo: combo::ComboAnimation,
+    pub combo_skin_scale: f32,
+    pub combo_break_color: [u8; 4],
     pub combo_center: Option<[i64; 2]>,
     pub hit_error_bottom: f64,
     pub hit_error_axis: Arc<Img>,
@@ -29,6 +33,9 @@ impl HudVisuals {
         windows: [f64; 3],
     ) -> Self {
         Self {
+            combo: combo::ComboAnimation::new(gameplay),
+            combo_skin_scale: scale as f32,
+            combo_break_color: [255, 0, 0, 255],
             combo_center: None,
             hit_error_bottom: HIT_ERROR_BOTTOM,
             font,
@@ -92,18 +99,6 @@ pub(crate) fn draw(
     time: f64,
     total: i64,
 ) {
-    draw_with_combo_color(image, layout, gameplay, visuals, time, total, [255; 4]);
-}
-
-pub(crate) fn draw_with_combo_color(
-    image: &mut impl OverlayCanvas,
-    layout: HudLayout,
-    gameplay: &GameplayTimeline,
-    visuals: &HudVisuals,
-    time: f64,
-    total: i64,
-    combo_color: [u8; 4],
-) {
     let scale = layout.scale;
     let px = |value: f64| (value * scale).round() as i64;
     let width = layout.width;
@@ -126,9 +121,9 @@ pub(crate) fn draw_with_combo_color(
             visuals.windows[2],
         );
     }
-    draw_score(image, state, visuals, width, px, scale);
-    draw_summary(image, state, visuals, width, px, scale);
-    draw_combo(image, state.combo, visuals, height, px, scale, combo_color);
+    let summary_top = draw_score(image, state, visuals, width, px, scale);
+    draw_summary(image, state, visuals, width, summary_top, px, scale);
+    combo::draw(image, state.combo, visuals, height, scale, time);
     draw_progress(
         image,
         layout.time_axis,
@@ -474,15 +469,16 @@ fn draw_score(
     width: i64,
     px: impl Fn(f64) -> i64,
     scale: f64,
-) {
+) -> i64 {
     let score = format!("{:07}", state.score);
     let margin_right = px(12.0);
     let top = px(4.0);
-    if skin::draw_score(image, &score, [width - margin_right, top], scale).is_some() {
-        return;
+    if let Some([_, height]) = skin::draw_score(image, &score, [width - margin_right, top], scale) {
+        return px(30.0).max(top + height.ceil() as i64 + px(4.0));
     }
     let score = hud_text(visuals, &score, 36.0, [255; 4], scale);
     image.shared_sprite(&score, width - score.w as i64 - margin_right, top);
+    px(30.0)
 }
 
 fn draw_summary(
@@ -490,81 +486,51 @@ fn draw_summary(
     state: &crate::gameplay::state::GameplayState,
     visuals: &HudVisuals,
     width: i64,
+    top: i64,
     px: impl Fn(f64) -> i64,
     scale: f64,
 ) {
     let margin_right = px(12.0);
-    let top = px(30.0);
     let accuracy = state.accuracy.map_or_else(
         || "--.--%".to_owned(),
         |value| format!("{:.2}%", value * 100.0),
     );
-    if let Some(acc_width) = skin::draw_score(
-        image,
-        &accuracy,
-        [width - margin_right, top],
-        scale * 21.0 / 36.0,
-    ) {
-        let rank = hud_text(
+    let right = width - margin_right;
+    let text = display_rank(state.rank.as_deref(), state.status);
+    if image.skin().is_none() {
+        let summary = hud_text(
             visuals,
-            display_rank(state.rank.as_deref(), state.status),
+            &format!("{text}  {accuracy}"),
             21.0,
             [255; 4],
             scale,
         );
-        let rank_x = width - margin_right - acc_width.round() as i64 - px(10.0) - rank.w as i64;
-        image.shared_sprite(&rank, rank_x, top);
+        image.shared_sprite(&summary, right - summary.w as i64, top);
         return;
     }
-    let summary = hud_text(
-        visuals,
-        &format!(
-            "{}  {}",
-            display_rank(state.rank.as_deref(), state.status),
-            accuracy
-        ),
-        21.0,
-        [255; 4],
-        scale,
-    );
-    image.shared_sprite(&summary, width - summary.w as i64 - margin_right, top);
-}
-
-fn draw_combo(
-    image: &mut impl OverlayCanvas,
-    combo_value: u32,
-    visuals: &HudVisuals,
-    height: i64,
-    px: impl Fn(f64) -> i64,
-    scale: f64,
-    color: [u8; 4],
-) {
-    if let Some([x, y]) = visuals.combo_center {
-        if combo_value == 0 {
-            return;
-        }
-        let text = combo_value.to_string();
-        if skin::draw_combo(image, &text, [x, y], true, scale, color) {
-            return;
-        }
-        let combo = hud_text(visuals, &text, 38.0, color, scale);
-        image.shared_sprite(&combo, x - combo.w as i64 / 2, y - combo.h as i64 / 2);
+    let [w, h] = skin::draw_score(image, &accuracy, [right, top], scale * 21.0 / 36.0)
+        .unwrap_or_else(|| {
+            let acc = hud_text(visuals, &accuracy, 21.0, [255; 4], scale);
+            image.shared_sprite(&acc, right - acc.w as i64, top);
+            [acc.w as f32, acc.h as f32]
+        });
+    // 评级与 ACC 共用垂直中心，保留 X/XH/SH 对应的皮肤文件名。
+    let right = (right - px(8.0)) as f32 - w;
+    let center_y = top as f32 + h * 0.5;
+    let rank = if state.status == ReplayStatus::Failed {
+        "F"
     } else {
-        let text = format!("{combo_value}x");
-        let margin_left = px(12.0);
-        let margin_bottom = px(8.0);
-        if skin::draw_combo(
-            image,
-            &text,
-            [margin_left, height - margin_bottom],
-            false,
-            scale,
-            [255; 4],
-        ) {
-            return;
-        }
-        let combo = hud_text(visuals, &text, 36.0, [255; 4], scale);
-        image.shared_sprite(&combo, margin_left, height - combo.h as i64 - margin_bottom);
+        state.rank.as_deref().unwrap_or("-")
+    };
+    // 部分字体的可见字高不足纹理的一半，细笔画评级随其缩小后会难以辨认。
+    let rank_height = h.max((12.0 * scale) as f32);
+    if !skin::draw_rank(image, rank, right, center_y, rank_height) {
+        let label = hud_text(visuals, text, 21.0, [255; 4], scale);
+        image.shared_sprite(
+            &label,
+            right.round() as i64 - label.w as i64,
+            (center_y - label.h as f32 * 0.5).round() as i64,
+        );
     }
 }
 
@@ -822,5 +788,105 @@ mod tests {
         assert_eq!(legacy_health_tint(0.2), [102; 3]);
         assert_eq!(legacy_health_tint(0.1), [128, 0, 0]);
         assert_eq!(legacy_health_tint(0.0), [255, 0, 0]);
+    }
+
+    #[test]
+    fn health_uses_legacy_texture_units_and_keeps_the_mask_stable_between_frames() {
+        use crate::skin::{Skin, SkinAnimation, SkinSprite};
+        let sprite = |w, h| SkinSprite::new(Arc::new(Img::new(w, h, [255; 4])), true);
+        let mut skin = Skin::default();
+        skin.common.scorebar_bg = Some(sprite(820, 164));
+        skin.common.scorebar_colour = Some(SkinAnimation::new(
+            vec![sprite(800, 80), sprite(840, 84)],
+            Some(10.0),
+        ));
+        for (scale, modern) in [(0.75, false), (1.875, true)] {
+            let mut skin = skin.clone();
+            if modern {
+                skin.common.scorebar_marker =
+                    Some(SkinSprite::new(Arc::new(Img::new(1, 1, [0; 4])), false));
+            }
+            let skin = Arc::new(skin);
+            for time in [0, 100] {
+                let mut builder = FrameSceneBuilder::new(1280, 720, time).with_skin(Some(&skin));
+                assert!(super::skin::draw_health(&mut builder, 0.5, 0.0, scale));
+                let scene = builder.finish();
+                let [DrawCommand::TransformedSprite { size, .. }, DrawCommand::PushClip(clip), DrawCommand::TransformedSprite { position, .. }, DrawCommand::PopClip] =
+                    scene.commands.as_ref()
+                else {
+                    panic!("血条背景和填充应独立绘制");
+                };
+                let unit = scale as f32 * 0.5;
+                assert_eq!(*size, [410.0 * unit, 82.0 * unit]);
+                assert!((clip.width - 200.0 * unit).abs() < 0.001);
+                assert!((clip.height - 40.0 * unit).abs() < 0.001);
+                let offset = if modern { [12.0, 12.48] } else { [4.8, 16.0] };
+                for i in 0..2 {
+                    assert!((position[i] - unit * offset[i]).abs() < 0.001);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn silver_rank_uses_its_own_texture_and_shares_the_accuracy_center() {
+        use crate::skin::{Skin, SkinSprite};
+        let mut skin = Skin::default();
+        let sprite = |w, h| SkinSprite::new(Arc::new(Img::new(w, h, [255; 4])), true);
+        let rank = sprite(60, 80);
+        // 数字上下留白不等，透明百分号不应把整行挤到画面外。
+        let mut image = Img::new(42, 80, [0, 0, 0, 1]);
+        image.data[42 * 4 * 24..42 * 4 * 52].fill(255);
+        let digit = SkinSprite::new(Arc::new(image), true);
+        skin.common.ranks.insert("SH", rank.clone());
+        let digits = &mut skin.common.score_digits;
+        digits.digits = std::array::from_fn(|_| Some(digit.clone()));
+        digits.percent = Some(SkinSprite::new(Arc::new(Img::new(1075, 46, [0; 4])), false));
+        digits.dot = Some(digit.clone());
+        let skin = Arc::new(skin);
+        let (prepared, document) = crate::replay::preparation::mania::tests::fixture(
+            "64,192,1000,1,0",
+            &[(0, 0), (1000, 1), (1200, 0)],
+        );
+        let gameplay = crate::gameplay::engine::compile_mania(&prepared, document).unwrap();
+        let visuals = HudVisuals::new(&gameplay, None, 1.25, [1.0; 3]);
+        let state = crate::gameplay::state::GameplayState {
+            accuracy: Some(0.985),
+            rank: Some("SH".into()),
+            ..Default::default()
+        };
+        let mut builder = FrameSceneBuilder::new(800, 450, 1000).with_skin(Some(&skin));
+        draw_summary(
+            &mut builder,
+            &state,
+            &visuals,
+            800,
+            38,
+            |v| (v * 1.25).round() as i64,
+            1.25,
+        );
+        let scene = builder.finish();
+        let center = |sprite: &SkinSprite| {
+            scene
+                .commands
+                .iter()
+                .find_map(|cmd| match cmd {
+                    DrawCommand::TransformedSprite {
+                        resource,
+                        position,
+                        size,
+                        ..
+                    } if Arc::ptr_eq(&scene.resources[resource], &sprite.image) => {
+                        assert!(position[0] > 600.0 && position[0] < 800.0);
+                        Some((position[1], size[1]))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (rank_y, rank_height) = center(&rank);
+        let (digit_y, digit_height) = center(&digit);
+        assert!((rank_y - (digit_y - digit_height * 2.0 / 80.0)).abs() < 0.01);
+        assert!((rank_height - 15.0).abs() < 0.01);
     }
 }

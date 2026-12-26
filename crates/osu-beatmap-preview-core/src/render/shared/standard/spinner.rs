@@ -283,8 +283,9 @@ impl LegacyLayout {
                 skin.config.fonts.score_overlap,
                 position,
                 align,
-                self.unit * scale,
+                [self.unit * scale; 2],
                 [255, 255, 255, alpha_to_byte(self.alpha * opacity)],
+                false,
             );
         };
         let maximum = max_bonus_spins(context.spinner_od, state.duration, state.required);
