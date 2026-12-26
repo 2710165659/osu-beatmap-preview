@@ -52,11 +52,11 @@ $scriptDefs = @(
     }
     [pscustomobject]@{
         file = "batch_render_video.ps1"; sub = "batch-video"; title = "视频渲染（MP4）"
-        desc = "四模式共 13 张谱面，使用程序默认 MP4 区间行为，统计渲染耗时、每s渲染时长与资源占用。"
+        desc = "四模式共 13 张谱面，使用程序默认 MP4 区间行为，统计渲染耗时、每秒谱面耗时与资源占用。"
     }
     [pscustomobject]@{
         file = "batch_render_config.ps1"; sub = "batch-config"; title = "配置渲染"
-        desc = "47 项配置组合：无时间标签 GIF、1x1 GIF、三档缩放 PNG/GIF/MP4、关闭 SV 标签与 30FPS 等。"
+        desc = "四模式分别测试 1×1 GIF 和三档缩放的 PNG、GIF、MP4，另测 Mania 关闭 SV 标签及 30 FPS 输出。"
     }
     [pscustomobject]@{
         file = "batch_render_storyboard.ps1"; sub = "batch-storyboard"; title = "背景视频 / 故事板"
@@ -74,7 +74,7 @@ foreach ($def in $scriptDefs) {
 
     Write-Host ""
     Write-Host ("#" * 130)
-    Write-Host ("# 执行 {0}（{1}）", $def.file, $def.title)
+    Write-Host ("# 执行 {0}（{1}）" -f $def.file, $def.title)
     Write-Host ("#" * 130)
 
     $argumentList = @("-NoProfile", "-File", $scriptPath, "-FfprobePath", $FfprobePath)
@@ -213,17 +213,24 @@ $txtLines | Set-Content -LiteralPath $txtPath -Encoding UTF8
 $md = New-Object System.Collections.Generic.List[string]
 $md.Add("# 批量渲染报告")
 $md.Add("")
-$md.Add("本文件由 ``scripts/batch_render_all.ps1`` 自动生成，汇总七类批量渲染任务的全部单项结果、按格式与模式的汇总以及总体总结。生成时间：$now。")
+$version = & $bin --version
+$md.Add("使用 ``$version``，由 ``scripts/batch_render_all.ps1`` 于 $now 生成。查看[按输出格式汇总](#按输出格式)或[按游戏模式汇总](#按游戏模式)。")
 $md.Add("")
-$md.Add("- 渲染器：``$bin``")
-$md.Add("- 输出根目录：``$outputsRoot``")
-$md.Add("- 报告列说明：``渲染ms`` 为 CLI 进程从启动到退出的实际耗时，包含输入准备、渲染、编码与写入，不包含脚本复制产物、生成报告及等待监控的耗时；``覆盖s`` 为该任务覆盖的谱面时长（GIF 按各时间窗合计、MP4 按输出视频时长、PNG 按整谱时长）；``每sms`` = 渲染ms ÷ 覆盖s；GPU 仅对 MP4 异步采样，未采样或采样不到时记 ``-``。")
+$cpu = (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1).Name
+$gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
+    Where-Object { $_.PNPDeviceID -like 'PCI*' } | Select-Object -ExpandProperty Name) -join '、'
+if ($cpu -and $gpu) {
+    $md.Add("- 测试设备使用 $cpu，显卡为 $gpu。")
+}
+$md.Add("- 渲染时间从 CLI 启动计至退出，包含输入准备、渲染、编码与写入。墙钟时间还包括脚本整理产物和等待监控的时间。")
+$md.Add("- PNG 按整谱时长统计，GIF 按配置的窗口数与每段时长估算，MP4 按输出视频时长统计。耗时（ms/s）为渲染毫秒数除以覆盖秒数，越低越快。")
+$md.Add("- CPU 按单个逻辑核心为 100% 计算，多线程任务可超过 100%。GPU 仅在 MP4 渲染时异步采样，无法获取进程数据时尝试采集整卡利用率，缺失值显示为 ``-``。")
 $md.Add("")
 
 # 总览
 $md.Add("## 总览")
 $md.Add("")
-$md.Add("| 脚本 | 任务 | 成功 | 跳过 | 失败 | 总渲染时间(s) | 总覆盖时长(s) | 总体每s(ms/s) | 峰值内存(MB) | 墙钟(s) |")
+$md.Add("| 脚本 | 任务 | 成功 | 跳过 | 失败 | 总渲染时间(s) | 总覆盖时长(s) | 耗时(ms/s) | 峰值内存(MB) | 墙钟(s) |")
 $md.Add("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 foreach ($section in $sections) {
     $md.Add(("| {0} | {1} | {2} | {3} | {4} | {5:F1} | {6} | {7} | {8} | {9} |" -f `
@@ -239,7 +246,7 @@ $md.Add(("| **全部合计** | **{0}** | **{1}** | **{2}** | **{3}** | **{4:F1}*
 $md.Add("")
 
 # 全部单项
-$rowHeader = "| # | 模式 | BID | 格式 | 任务 | 状态 | 渲染(ms) | 覆盖(s) | 每s(ms) | 大小(KB) | 峰值(MB) | CPU | GPU峰值 | 备注 |"
+$rowHeader = "| # | 模式 | BID | 格式 | 任务 | 状态 | 渲染(ms) | 覆盖(s) | 耗时(ms/s) | 大小(KB) | 峰值(MB) | CPU | GPU峰值 | 备注 |"
 $rowDivider = "| ---: | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
 foreach ($section in $sections) {
     $md.Add("## $($section.run.def.title)")
@@ -275,7 +282,7 @@ function Add-GroupSummary {
 
     $Lines.Add($Heading)
     $Lines.Add("")
-    $Lines.Add("| 分组 | 任务 | 成功 | 跳过 | 失败 | 总渲染时间(s) | 总覆盖时长(s) | 平均每s(ms/s) |")
+    $Lines.Add("| 分组 | 任务 | 成功 | 跳过 | 失败 | 总渲染时间(s) | 总覆盖时长(s) | 耗时(ms/s) |")
     $Lines.Add("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     $groups = @($Rows | Group-Object $KeySelectorName | Sort-Object Name)
     foreach ($group in $groups) {
@@ -302,13 +309,15 @@ function Add-GroupSummary {
 $fmtRows = $allRows | ForEach-Object {
     [pscustomobject]@{ fmt = $_.row.fmt; mode = $_.row.mode; row = $_.row; script = $_.script }
 }
+$md.Add("## 性能汇总")
+$md.Add("")
 Add-GroupSummary $md "### 按输出格式" "fmt" $fmtRows
 Add-GroupSummary $md "### 按游戏模式" "mode" $fmtRows
 
 # 渲染效率榜：每s 渲染最高的 10 个成功任务（越低越快，这里列最慢的作为压力参考）。
-$md.Add("### 每s 渲染耗时最高的 10 个任务")
+$md.Add("### 每秒谱面耗时最高的 10 个任务")
 $md.Add("")
-$md.Add("| 脚本 | 模式 | BID | 格式 | 任务 | 渲染(ms) | 覆盖(s) | 每s(ms) | 峰值(MB) | 备注 |")
+$md.Add("| 脚本 | 模式 | BID | 格式 | 任务 | 渲染(ms) | 覆盖(s) | 耗时(ms/s) | 峰值(MB) | 备注 |")
 $md.Add("| --- | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |")
 $slowest = @($allRows | Where-Object { $_.row.status -eq "success" -and (Get-NumberOrNull $_.row.ms_per_s) } |
     Sort-Object { -(Get-NumberOrNull $_.row.ms_per_s) } | Select-Object -First 10)
@@ -325,17 +334,14 @@ $md.Add("")
 # 总结
 $md.Add("## 总结")
 $md.Add("")
-$md.Add(("- 全部 7 个脚本共 {0} 个任务：成功 {1}、跳过 {2}（PNG 不支持对应 mod）、失败 {3}；全部脚本墙钟 {4:F1}s。" -f `
+$md.Add(("- 7 个脚本共执行 {0} 个任务，成功 {1}、跳过 {2}、失败 {3}。墙钟耗时 {4:F1} 秒。" -f `
     $grandTasks, $grandOk, $grandSkip, $grandFail, ($grandWallMs / 1000.0)))
-$md.Add(("- 累计渲染时间 {0:F1}s，累计覆盖谱面 {1:F1}s，总体每s渲染 {2}ms/s；单进程峰值内存最大 {3}MB。" -f `
+$md.Add(("- 累计渲染 {0:F1} 秒，覆盖谱面 {1:F1} 秒，平均每秒谱面耗时 {2} 毫秒。单进程峰值内存为 {3} MB。" -f `
     ($grandMs / 1000.0), $grandCovered, (Format-Number $grandMsPerSec 2), (Format-Number $grandMaxMem 1)))
-if ($grandFail -eq 0) {
-    $md.Add("- 全部任务渲染成功，PNG 跳过项均为支持矩阵内的正常跳过，渲染结果可用于回归对比。")
-} else {
-    $md.Add("- 存在失败任务，详见各脚本 ``report.txt`` 的失败详情段；其余任务结果仍可用于回归对比。")
+if ($grandFail -gt 0) {
+    $md.Add("- 失败原因见各脚本 ``report.txt`` 的失败详情段。")
 }
-$md.Add("- 明细见上文各脚本的单项表格；原始报告见输出目录各 ``batch-*`` 子文件夹下的 ``report.txt``。")
-$md.Add("")
+$md.Add("- 可在输出目录的各个 ``batch-*`` 子文件夹中查看 ``report.txt`` 和 ``results.csv``。")
 
 $mdPath = Join-Path $outdir "report.md"
 $md | Set-Content -LiteralPath $mdPath -Encoding UTF8

@@ -303,7 +303,21 @@ legacy_skin:
 
 查找顺序为已启用的谱面贴图、用户皮肤、Classic、程序默认绘制。选择了用户皮肤（包括空包或仅含 `skin.ini` 的包）时可用 Classic 补图，用户配置仍生效。未选择用户皮肤时，仅当谱面提供当前模式的关键素材才启用 Classic，例如 Standard 的 `hitcircle`。单独填写 DLL 路径会保留默认样式。
 
-Standard 在 `render.standard.<格式>.style` 下按 `png`、`gif`、`mp4` 分别配置。`GAMEPLAY_CURSOR_SIZE` 设置自动预览和回放的光标大小（默认 `1.0`，范围 `0.1～2.0`，兼容旧名 `CURSOR_SCALE`）。`AUTO_CURSOR_SIZE` 默认开启，按应用 Mod 后的圈大小同步调整光标与拖影。`HIT_ANIMATIONS` 和 `HIT_LIGHTING` 默认均为 `false`，可分别开启完整命中动画和命中光效。关闭命中动画时，打击圈与滑条头在命中后快速淡出。
+Standard 在 `render.standard.<格式>.style` 下按 `png`、`gif`、`mp4` 分别配置。普通谱面预览默认隐藏光标。以下示例在 GIF 中显示自动光标，并将倍率固定为 1.2。
+
+```yaml
+render:
+  standard:
+    gif:
+      style:
+        SHOW_CURSOR: true
+        GAMEPLAY_CURSOR_SIZE: 1.2
+        AUTO_CURSOR_SIZE: false
+```
+
+`GAMEPLAY_CURSOR_SIZE` 同时适用于自动光标和回放光标，默认 `1.0`，范围 `0.1～2.0`，兼容旧名 `CURSOR_SCALE`。`AUTO_CURSOR_SIZE` 默认开启，按应用 Mod 后的圈大小同步调整光标与拖影。
+
+`HIT_ANIMATIONS` 和 `HIT_LIGHTING` 默认均为 `false`，可分别开启完整命中动画和命中光效。关闭命中动画时，打击圈与滑条头在命中后快速淡出。
 
 Mania 在 `render.mania.<格式>.style` 下按 `gif`、`mp4` 分别配置 `SHOW_HIT_FLASH`，默认开启。关闭后隐藏击打闪光和长条持续光效，保留按键与列背景灯。
 

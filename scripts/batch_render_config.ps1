@@ -30,9 +30,6 @@ $bin = Join-Path $repoRoot "target\release\osu-beatmap-preview-cli.exe"
 $outputsRoot = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP "osu-beatmap-preview\outputs"))
 $outdir = Join-Path $outputsRoot "batch-config"
 $runId = Get-Date -Format "yyyyMMdd-HHmmss-fff"
-# LOG_DIR 用每次运行的唯一值：既隔离缓存变体强制重渲染，又便于读取本次的 render.log。
-$logDir = Join-Path $outdir ".logs\$runId"
-$renderLog = Join-Path $logDir "render.log"
 
 if (-not (Test-Path -LiteralPath $bin -PathType Leaf)) {
     throw "未找到 Release 二进制：$bin`n请先运行 cargo build --release。"
@@ -46,11 +43,12 @@ if (-not $ffprobe) {
 # ── 渲染前清空自己的子文件夹：避免命中输出缓存导致计时失真 ──
 if (Test-Path -LiteralPath $outdir) { Remove-Item -LiteralPath $outdir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $outdir | Out-Null
-New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 # PNG 的「覆盖谱面时长」= 整谱时长，取本次运行 render.log 汇总行的 chart_duration_ms。
 function Get-ChartDurationSeconds {
-    param([string]$Bid)
+    param([string]$Bid, [string]$LogDir)
+
+    $renderLog = Join-Path $LogDir "render.log"
 
     if (-not (Test-Path -LiteralPath $renderLog)) { return $null }
     $result = $null
@@ -160,7 +158,7 @@ function New-ConfigTask {
 }
 
 $modeSpecs = @(
-    [pscustomobject]@{ name = "standard"; mode = "standard"; configMode = "standard"; bid = "1024742" }
+    [pscustomobject]@{ name = "standard"; mode = "std"; configMode = "standard"; bid = "1024742" }
     [pscustomobject]@{ name = "taiko";    mode = "taiko";    configMode = "taiko";    bid = "5115616" }
     [pscustomobject]@{ name = "catch";    mode = "ctb";      configMode = "catch";    bid = "2103068" }
     [pscustomobject]@{ name = "mania";    mode = "mania";    configMode = "mania";    bid = "5572554" }
@@ -210,7 +208,7 @@ $tasks = @($tasks |
         @{ Expression = { $_.buildOrder } })
 
 function New-ConfigJson {
-    param($Task, [string]$LogVariant)
+    param($Task, [string]$LogDir)
 
     # 配置覆盖项必须按运行时 schema 分层，不能再写入已移除的 layout 节点。
     $formatConfig = @{}
@@ -237,8 +235,7 @@ function New-ConfigJson {
     $config = @{
         paths = @{
             OUTPUT_DIR = $outdir
-            # LOG_DIR 不参与实际绘制；用唯一值生成新的缓存变体，避免命中旧成品。
-            LOG_DIR = (Join-Path $outdir ".logs\$LogVariant")
+            LOG_DIR = $LogDir
         }
         # 放宽超时，避免极端配置的长渲染被默认 300s 超时误杀。
         timeout = @{ PNG_TIMEOUT = 3600; GIF_TIMEOUT = 3600; MP4_TIMEOUT = 3600 }
@@ -269,7 +266,9 @@ Write-Host ("-" * 130)
 
 foreach ($task in $tasks) {
     $index++
-    $configJson = New-ConfigJson $task "$runId-$index"
+    # 同一谱面有多个缩放档位，覆盖时长必须从该任务自己的日志读取。
+    $logDir = Join-Path $outdir ".logs\$runId-$index"
+    $configJson = New-ConfigJson $task $logDir
     $argList = @(
         "--bid=$($task.bid)",
         "--convert=$($task.mode)",
@@ -309,7 +308,7 @@ foreach ($task in $tasks) {
     }
 
     $coveredSec = $task.coveredSec
-    if ($task.format -eq "png") { $coveredSec = Get-ChartDurationSeconds $task.bid }
+    if ($task.format -eq "png") { $coveredSec = Get-ChartDurationSeconds $task.bid $logDir }
     if ($task.format -eq "mp4" -and $flatPath) { $coveredSec = Get-Mp4DurationSeconds $flatPath }
     $msPerSec = $null
     if ($coveredSec -and $coveredSec -gt 0) { $msPerSec = $run.elapsedMs / $coveredSec }

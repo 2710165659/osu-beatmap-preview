@@ -74,6 +74,8 @@ Web 页面构建必须在 WASM 生成后执行，才能将 `public/pkg/` 复制�
 | `hitsoundEnabled`、`hitsoundVolume` | 打击音开关与音量，默认 true、100 |
 | `beatmapHitsound` | 优先使用谱面自带音效，默认 true，影响创建时的样本装载 |
 | `storyboard` | 初始故事板开关，默认 false |
+| `skinBytes` | 可选的 Legacy 皮肤包（`.osk`）字节，类型为 `Uint8Array` |
+| `beatmapSkinOverride` | 优先使用谱面包内的同名贴图，默认 false |
 | `showCursor` | 普通 Standard 预览的自动光标，默认 false |
 | `hitLighting`、`hitAnimations` | Standard 的击打闪光与击打动画，各自默认 false |
 | `showHitFlash` | Mania 的击打闪光，默认 true |
@@ -183,6 +185,8 @@ const state = session.replayState();
 | 方法 | 说明 |
 | --- | --- |
 | `set_mods(mods)` | 普通预览热切换 Mod，重建相关资源；回放拒绝调用 |
+| `setSkin(bytes?)` | 传入 `.osk` 的 `Uint8Array` 切换皮肤，省略参数清除用户皮肤。加载失败时保留原皮肤和播放进度 |
+| `setBeatmapSkinOverride(bool)` | 切换谱面皮肤优先级。尚未加载媒体包时保存设置，收到谱面包后生效 |
 | `setShowCursor(bool)` | 切换普通 Standard 预览的自动光标，保持播放位置与音频不变；回放不支持 |
 | `setStandardHitEffects(lighting, animations)` | 分别设置普通 Standard 预览的击打闪光与击打动画，两个参数均为布尔值 |
 | `setShowHitFlash(bool)` | 切换普通 Mania 预览的击打闪光 |
