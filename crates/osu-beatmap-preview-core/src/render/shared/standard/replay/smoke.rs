@@ -1,4 +1,4 @@
-//! Standard 拉烟：按原始输入的距离采样，纯代码生成烟团；不可变数据支持跳转与并行导出。
+//! Standard 拉烟：按原始输入的距离采样，烟团尺寸与点距跟随当前皮肤。
 
 use super::overlay::OverlayCanvas;
 use crate::{
@@ -6,7 +6,7 @@ use crate::{
     render::{canvas::Img, cpu::modes::standard::context::*},
     replay::ReplayTimeline,
 };
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 // 默认 TextureStore 的 ScaleAdjust=2，64px 资源的 DisplayWidth 为 32；
 // DefaultSmokeSegment 用 DisplayWidth * 0.165 作半径，点距为半径的 7/8。
@@ -67,23 +67,50 @@ impl Segment {
 }
 
 pub(crate) struct ReplaySmoke {
-    segments: Vec<Segment>,
+    input: Option<ReplayTimeline>,
+    failure: Option<f64>,
+    sampled: Mutex<(f64, Arc<[Segment]>)>,
     sprite: Arc<Img>,
 }
 
 impl ReplaySmoke {
     pub(super) fn new(context: &RenderContext, gameplay: &GameplayTimeline) -> Self {
         Self {
-            segments: segments(&gameplay.input, gameplay.failure_time),
+            input: gameplay
+                .input
+                .frames
+                .iter()
+                .any(|f| f.keys & 16 != 0)
+                .then(|| gameplay.input.clone()),
+            failure: gameplay.failure_time,
+            sampled: Default::default(),
             sprite: Arc::new(smoke_sprite(context.frame_layout.scale)),
         }
     }
 
     pub(crate) fn draw(&self, target: &mut impl OverlayCanvas, context: &RenderContext, time: f64) {
-        let end = self
-            .segments
-            .partition_point(|segment| segment.start <= time);
-        for segment in &self.segments[..end] {
+        let Some(input) = &self.input else { return };
+        let skin = target.skin().cloned();
+        let smoke = skin
+            .as_ref()
+            .or(context.custom_skin.as_ref())
+            .and_then(|skin| skin.common.cursor_smoke.as_ref());
+        if smoke.is_some_and(|sprite| sprite.transparent) {
+            return;
+        }
+        let interval = smoke.map_or(INTERVAL, |sprite| {
+            f64::from(sprite.logical_size()[0]) * 0.165 * 7.0 / 8.0
+        });
+        // 实时换肤可能改变采样间距，导出线程共享相同间距下的不可变点列。
+        let sampled = {
+            let mut cache = self.sampled.lock().unwrap();
+            if cache.0 != interval {
+                *cache = (interval, segments(input, self.failure, interval).into());
+            }
+            Arc::clone(&cache.1)
+        };
+        let end = sampled.partition_point(|segment| segment.start <= time);
+        for segment in &sampled[..end] {
             if time >= segment.lifetime_end() {
                 continue;
             }
@@ -100,6 +127,18 @@ impl ReplaySmoke {
                 let rotation = point.angle + point.rotation * out_quint(age / 500.0);
                 let (x, y) =
                     to_frame_point(point.position[0], point.position[1], &context.frame_layout);
+                if let Some(sprite) = smoke {
+                    let factor = 0.33 * scale * context.frame_layout.scale;
+                    let mut spec = crate::render::skin::centered(
+                        [x as f32, y as f32],
+                        sprite.logical_size().map(|v| v * factor as f32),
+                    );
+                    spec.rotation = (rotation - std::f64::consts::FRAC_PI_2) as f32;
+                    spec.additive = true;
+                    spec.color[3] = (alpha * 255.0).round() as u8;
+                    target.skin_sprite(sprite, spec);
+                    continue;
+                }
                 target.additive_transformed(
                     &self.sprite,
                     [x, y],
@@ -112,7 +151,7 @@ impl ReplaySmoke {
     }
 }
 
-fn segments(input: &ReplayTimeline, failure: Option<f64>) -> Vec<Segment> {
+fn segments(input: &ReplayTimeline, failure: Option<f64>, interval: f64) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut current: Option<Segment> = None;
     let mut last = [0.0; 2];
@@ -150,8 +189,9 @@ fn segments(input: &ReplayTimeline, failure: Option<f64>) -> Vec<Segment> {
         let segment = current.as_mut().unwrap();
         let delta = [position[0] - last[0], position[1] - last[1]];
         let length = delta[0].hypot(delta[1]);
-        if length > 0.0 {
-            let mut offset = INTERVAL - distance;
+        // 超出正常游玩区域数倍的瞬移视为断点，避免异常回放产生无界点列。
+        if length > 0.0 && length <= 8192.0 {
+            let mut offset = interval - distance;
             while offset <= length {
                 let factor = offset / length;
                 add_point(
@@ -160,9 +200,9 @@ fn segments(input: &ReplayTimeline, failure: Option<f64>) -> Vec<Segment> {
                     time,
                     &mut index,
                 );
-                offset += INTERVAL;
+                offset += interval;
             }
-            distance = (distance + length) % INTERVAL;
+            distance = (distance + length) % interval;
         }
         last = position;
     }
@@ -275,7 +315,7 @@ mod tests {
             (40, 200.0, 16),
             (50, 200.0, 0),
         ]);
-        let smoke = segments(&input, None);
+        let smoke = segments(&input, None, INTERVAL);
         assert_eq!(smoke.len(), 2);
         assert_eq!(smoke[0].points.len(), 7);
         assert_eq!(smoke[0].end, 30.0);
@@ -284,11 +324,16 @@ mod tests {
         for (i, point) in smoke[0].points.iter().enumerate() {
             assert!((point.position[0] - i as f64 * INTERVAL).abs() < 1e-6);
         }
-        let failed = segments(&input, Some(15.0));
+        let failed = segments(&input, Some(15.0), INTERVAL);
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].end, 15.0);
         assert_eq!(failed[0].points.len(), 1);
-        assert!(segments(&self::input(&[(0, 0.0, 15), (20, 100.0, 0)]), None).is_empty());
+        assert!(segments(
+            &self::input(&[(0, 0.0, 15), (20, 100.0, 0)]),
+            None,
+            INTERVAL
+        )
+        .is_empty());
     }
 
     #[test]
@@ -342,7 +387,9 @@ mod tests {
                 build_replay_context(&beatmap, &prepared, TimeAxis::new(1000), format);
             context.frame_layout.scale *= 0.75;
             let smoke = ReplaySmoke {
-                segments: segments(&input, None),
+                input: Some(input.clone()),
+                failure: None,
+                sampled: Default::default(),
                 sprite: Arc::new(smoke_sprite(context.frame_layout.scale)),
             };
             let width = context.frame_layout.frame_width as u32;
@@ -375,6 +422,21 @@ mod tests {
                     expected = Some(image.data);
                 }
             }
+
+            // 同一份回放换用 16×8 的逻辑贴图后，点距减半，长宽比保持不变。
+            let mut skin = crate::skin::Skin::default();
+            skin.common.cursor_smoke = Some(crate::skin::SkinSprite::new(
+                Arc::new(Img::new(32, 16, [255; 4])),
+                true,
+            ));
+            let skin = Arc::new(skin);
+            let mut scene = FrameSceneBuilder::new(width, height, 500).with_skin(Some(&skin));
+            smoke.draw(&mut scene, &context, 500.0);
+            let scene = scene.finish();
+            assert_eq!(scene.commands.len(), 13);
+            assert!(matches!(scene.commands[0], DrawCommand::TransformedSprite {
+                size, additive: true, ..
+            } if size[0] == 2.0 * size[1]));
         }
     }
 }
