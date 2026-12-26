@@ -2,7 +2,6 @@
 use crate::{gameplay::events::HitResult, render::shared::replay::overlay::OverlayCanvas};
 
 pub(super) const LIFETIME: f64 = 220.0;
-pub(super) const MAX_HEIGHT: f64 = 44.16 * 0.85;
 
 #[derive(Debug)]
 pub(crate) struct Animation {

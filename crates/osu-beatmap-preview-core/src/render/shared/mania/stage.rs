@@ -309,11 +309,11 @@ pub(crate) fn draw_judgement_scene(
     if curve.alpha <= 0.0 {
         return true;
     }
-    let Some(sprite) = anim.frame_at(age_ms, resolved.anim_fps, SkinAnimationMode::HoldLast) else {
+    let Some(sprite) = anim.frame_at_fps(age_ms, 20.0, SkinAnimationMode::Loop) else {
         return true;
     };
     let [sw, sh] = sprite.logical_size();
-    let scale = resolved.unit_scale * curve.scale as f32;
+    let scale = resolved.texture_scale * curve.scale as f32;
     let alpha = (curve.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut spec = centered(
         [center[0] as f32, center[1] as f32],

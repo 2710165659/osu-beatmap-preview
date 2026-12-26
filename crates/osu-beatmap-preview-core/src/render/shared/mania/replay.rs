@@ -185,6 +185,11 @@ impl ReplayRenderPlan {
         );
         let center = layout.playfield_left + layout.segment_width / 2;
         let skin_y = |position: i64| {
+            let position = if resolved_skin.as_ref().is_some_and(|skin| skin.upside_down) {
+                480 - position
+            } else {
+                position
+            };
             layout.playfield_top
                 + scale_px(
                     position as f64 / 480.0 * MANIA_PLAYFIELD_HEIGHT,
@@ -192,16 +197,12 @@ impl ReplayRenderPlan {
                 )
         };
         let combo_center = [center, skin_y(combo_position)];
-        let judgement_center = [
-            center,
-            skin_y(score_position).max(
-                combo_center[1]
-                    + scale_px(
-                        (38.0 / 2.0 + super::feedback::MAX_HEIGHT / 2.0 + 12.0).max(53.0),
-                        layout.render_scale,
-                    ),
-            ),
-        ];
+        // 外部皮肤自行安排判定和连击的位置，只有内置字形需要最小间距。
+        let mut judgement_y = skin_y(score_position);
+        if resolved_skin.is_none() {
+            judgement_y = judgement_y.max(combo_center[1] + scale_px(53.0, layout.render_scale));
+        }
+        let judgement_center = [center, judgement_y];
         let mut hud = HudVisuals::new(
             &gameplay,
             font,
@@ -1118,6 +1119,53 @@ mod tests {
                         .any(|x| overlay.get(x as u32, y as u32)[3] > 0))
                 );
             });
+        }
+    }
+
+    #[test]
+    fn held_note_keeps_combo_untinted_and_uses_legacy_judgement_frames_after_seek() {
+        use crate::skin::{ManiaKeySkinConfig, SkinAnimation, SkinSprite};
+        let (prepared, document) = fixture(
+            "64,192,1000,128,0,1800:0:0:0:0:",
+            &[(0, 0), (1000, 1), (1800, 0), (2000, 0)],
+        );
+        let gameplay = crate::gameplay::engine::compile_mania(&prepared, document).unwrap();
+        let mut skin = Skin::default();
+        let mut config = ManiaKeySkinConfig::new(4);
+        config.combo_position = Some(140.0);
+        config.score_position = Some(180.0);
+        config.colour_hold = Some([255, 180, 0, 255]);
+        skin.config.mania_keys.insert(4, config);
+        let sprite = || SkinSprite::new(Arc::new(Img::new(12, 10, [255; 4])), false);
+        let digit = sprite();
+        skin.common.combo_digits.digits[1] = Some(digit.clone());
+        let frames = [sprite(), sprite()];
+        skin.mania.hit_300g = Some(SkinAnimation::new(frames.to_vec(), Some(5.0)));
+        let skin = Arc::new(skin);
+        let plan = ReplayRenderPlan::new_with_skin(
+            Arc::new(prepared),
+            Arc::new(gameplay),
+            None,
+            None,
+            Some(&skin),
+        )
+        .unwrap();
+        let layout = &plan.layout;
+        for (time, index) in [(1060, 1), (1110, 0), (1060, 1)] {
+            let mut builder =
+                FrameSceneBuilder::new(layout.image_width as u32, layout.image_height as u32, time)
+                    .with_skin(Some(&skin));
+            plan.draw_scene_overlay(&mut builder, time);
+            let scene = builder.finish();
+            assert!(scene.commands.iter().any(|command| matches!(command,
+                DrawCommand::TransformedSprite{resource,color,size,..} if Arc::ptr_eq(&scene.resources[resource], &digit.image)
+                && *color == [255;4] && size[1] > 10.0 * layout.playfield_height as f32 / 768.0
+            )));
+            let expected_y = layout.playfield_top
+                + scale_px(180.0 / 480.0 * MANIA_PLAYFIELD_HEIGHT, layout.render_scale);
+            assert!(scene.commands.iter().any(|command| matches!(command,
+                DrawCommand::TransformedSprite{resource,position,..} if Arc::ptr_eq(&scene.resources[resource],&frames[index].image) && position[1] == expected_y as f32
+            )));
         }
     }
 }
