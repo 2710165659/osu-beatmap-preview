@@ -311,11 +311,13 @@ impl LegacyLayout {
             );
         }
 
+        // 回放底部常驻误差条。按转盘的 480 高坐标给它留出一行，转速底图与数字一起移动。
+        let rpm_y = if replay_rpm.is_some() { 413.0 } else { 445.0 };
         let offset = 50.0 * (1.0 - ease_out(1.0 + state.elapsed / fade)) as f32;
         if let Some(rpm) = &std.spinner_rpm {
-            let mut spec = self.sprite(rpm, 445.0, 1.0);
+            let mut spec = self.sprite(rpm, rpm_y, 1.0);
             spec.origin = [0.0; 2];
-            spec.position = self.position(-87.0, 445.0 + offset);
+            spec.position = self.position(-87.0, rpm_y + offset);
             scene.skin_sprite(rpm, spec);
         }
         let rpm = replay_rpm.unwrap_or_else(|| {
@@ -328,7 +330,7 @@ impl LegacyLayout {
         digits(
             scene,
             rpm as u32,
-            self.position(80.0, 448.0 + offset),
+            self.position(80.0, rpm_y + 3.0 + offset),
             TextAlign::TopRight,
             SPRITE_SCALE * 0.9,
             1.0,

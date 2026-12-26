@@ -6,6 +6,7 @@ pub use crate::render::shared::replay::font;
 mod frame;
 mod hud;
 mod layout;
+mod legacy;
 mod slider;
 mod smoke;
 use crate::gameplay::timeline::GameplayTimeline;

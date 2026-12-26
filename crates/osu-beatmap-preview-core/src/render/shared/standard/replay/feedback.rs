@@ -1,4 +1,4 @@
-//! 对照 lazer Argon PRO 2022 的判定可见性、文字、颜色、环数与动画曲线。
+//! 按物件位置分层绘制 Legacy 与 Argon PRO 判定。
 //! 粒子随机量由事件 ID 固定，seek、并行导出和 FPS 改变不会重新抽样。
 use super::overlay::OverlayCanvas;
 use super::*;
@@ -20,6 +20,40 @@ fn judgement_position(
     }
 }
 
+pub(super) fn draw_underlay(
+    image: &mut impl OverlayCanvas,
+    context: &RenderContext,
+    prepared: &PreparedStandard,
+    gameplay: &GameplayTimeline,
+    time: f64,
+) {
+    let Some(skin) = context.custom_skin.as_deref() else {
+        return;
+    };
+    let std = &skin.standard;
+    if std.particle_50.is_none() && std.particle_100.is_none() && std.particle_300.is_none() {
+        return;
+    }
+    let scale = context.frame_layout.scale * f64::from(prepared.radius) / 64.0;
+    for event in gameplay.events_between(time - legacy::LIFETIME, time) {
+        if event.kind != EventKind::Judgement {
+            continue;
+        }
+        let Some(judgement) = legacy::Judgement::new(skin, event, time) else {
+            continue;
+        };
+        if judgement.particle.is_none() {
+            continue;
+        }
+        let Some(object) = prepared.objects.get(event.object_id) else {
+            continue;
+        };
+        let [x, y] = judgement_position(object, event.sample_time, event.node_id.is_some());
+        let (x, y) = to_frame_point(x.into(), y.into(), &context.frame_layout);
+        judgement.draw_underlay(image, [x, y], scale);
+    }
+}
+
 pub(super) fn draw(
     image: &mut impl OverlayCanvas,
     context: &RenderContext,
@@ -30,7 +64,8 @@ pub(super) fn draw(
 ) {
     // 判定属于 playfield 坐标系，尺寸随当前格式的布局倍率变化。
     let scale = context.frame_layout.scale * f64::from(prepared.radius) / 64.0;
-    for event in gameplay.events_between(time - 1000.0, time) {
+    let skin = image.skin().cloned();
+    for event in gameplay.events_between(time - legacy::LIFETIME, time) {
         if event.kind != EventKind::Judgement || event.object_id >= prepared.objects.len() {
             continue;
         }
@@ -44,7 +79,6 @@ pub(super) fn draw(
             // CL 滑条头没有 node_id，但同样使用漏点圆；转盘奖励漏判不生成视觉反馈。
             if object.path.is_some()
                 && (event.node_id.is_some() || event.result == HitResult::LargeTickMiss)
-                && age < 600.0
             {
                 let position = judgement_position(object, event.sample_time, true);
                 let (x, y) = to_frame_point(
@@ -52,6 +86,16 @@ pub(super) fn draw(
                     f64::from(position[1]),
                     &context.frame_layout,
                 );
+                if let Some(judgement) = skin
+                    .as_deref()
+                    .and_then(|s| legacy::Judgement::new(s, event, time))
+                {
+                    judgement.draw_overlay(image, [x, y], scale);
+                    continue;
+                }
+                if age >= 600.0 {
+                    continue;
+                }
                 let expansion = 1.0 + 0.4 * (1.0 - (age / 150.0).clamp(0.0, 1.0)).powi(2);
                 image.additive_transformed(
                     &visuals.tick_misses[usize::from(event.result != HitResult::IgnoreMiss)],
@@ -70,7 +114,14 @@ pub(super) fn draw(
             position[1] as f64,
             &context.frame_layout,
         );
-        feedback::draw_judgement(image, visuals, event.result, event.id, [x, y], scale, age);
+        if let Some(judgement) = skin
+            .as_deref()
+            .and_then(|s| legacy::Judgement::new(s, event, time))
+        {
+            judgement.draw_overlay(image, [x, y], scale);
+        } else {
+            feedback::draw_judgement(image, visuals, event.result, event.id, [x, y], scale, age);
+        }
     }
 }
 

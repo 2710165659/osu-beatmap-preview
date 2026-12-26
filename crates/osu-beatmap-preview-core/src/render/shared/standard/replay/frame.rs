@@ -13,6 +13,7 @@ pub struct ReplayRenderPlan {
 
 /// 后端接收已解析的显示状态，不读取判定时间线或自行决定物件层序。
 pub(crate) trait ReplayDrawTarget {
+    fn canvas(&mut self) -> &mut impl crate::render::shared::draw::OverlayCanvas;
     fn smoke(&mut self, smoke: &super::ReplaySmoke);
     fn follow_points(&mut self);
     fn lighting(&mut self, id: usize, center: (f64, f64), age: f64);
@@ -102,6 +103,7 @@ impl ReplayFrame<'_> {
             }
         }
         target.follow_points();
+        super::feedback::draw_underlay(target.canvas(), context, prepared, gameplay, time as f64);
         super::feedback::draw_lighting(target, context, prepared, gameplay, time as f64);
         for id in self.plan.visibility.at(time) {
             let object = &context.hit_objects[id];

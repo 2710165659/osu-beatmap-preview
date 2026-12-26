@@ -44,6 +44,10 @@ struct CpuReplayTarget<'a> {
 }
 
 impl ReplayDrawTarget for CpuReplayTarget<'_> {
+    fn canvas(&mut self) -> &mut impl crate::render::shared::draw::OverlayCanvas {
+        self.image
+    }
+
     fn smoke(&mut self, smoke: &crate::render::shared::standard::replay::ReplaySmoke) {
         smoke.draw(self.image, self.context, self.time as f64);
     }

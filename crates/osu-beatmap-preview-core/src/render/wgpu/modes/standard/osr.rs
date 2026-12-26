@@ -119,6 +119,10 @@ struct SceneReplayTarget<'a> {
 }
 
 impl crate::render::shared::standard::replay::ReplayDrawTarget for SceneReplayTarget<'_> {
+    fn canvas(&mut self) -> &mut impl crate::render::shared::draw::OverlayCanvas {
+        self.scene
+    }
+
     fn smoke(&mut self, smoke: &crate::render::shared::standard::replay::ReplaySmoke) {
         smoke.draw(self.scene, self.context, self.time as f64);
     }
