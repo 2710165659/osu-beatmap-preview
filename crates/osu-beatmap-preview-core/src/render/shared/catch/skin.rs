@@ -96,6 +96,60 @@ pub(crate) fn draw_catch_object_skin(
     true
 }
 
+/// Classic 接取光从盘面向上展开，缺少内嵌光束时复用小型渐变纹理。
+#[cfg(feature = "replay")]
+pub(super) fn draw_lighting(
+    target: &mut impl crate::render::shared::draw::OverlayCanvas,
+    assets: &crate::skin::CatchSkinAssets,
+    object: &RenderObject,
+    center: [f32; 2],
+    unit: f32,
+    age: f32,
+    combo: u32,
+) {
+    static GLOW: std::sync::LazyLock<SkinSprite> = std::sync::LazyLock::new(|| {
+        let mut image = crate::render::Img::new(64, 32, [255; 4]);
+        for (i, pixel) in image.data.chunks_exact_mut(4).enumerate() {
+            let x = (i % 64) as f32 / 63.0;
+            let y = ((i / 64) as f32 - 15.5) / 16.0;
+            pixel[3] = (160.0 * (1.0 - x).powi(2) * (1.0 - y.abs()).powi(2)) as u8;
+        }
+        SkinSprite::new(std::sync::Arc::new(image), false)
+    });
+    let mut beam = |asset: Option<&SkinSprite>, stretch: [f32; 2], alpha: f32| {
+        let sprite = asset.unwrap_or(&GLOW);
+        let [w, h] = sprite.logical_size();
+        let mut spec =
+            crate::render::skin::centered(center, [w * stretch[0] * unit, h * stretch[1] * unit]);
+        spec.origin = [0.0, 0.5];
+        spec.rotation = -std::f32::consts::FRAC_PI_2;
+        spec.additive = true;
+        let [r, g, b] = object.color;
+        spec.color = [r, g, b, (alpha * 255.0).round() as u8];
+        target.skin_sprite(sprite, spec);
+    };
+    if age < 300.0 && !matches!(object.object_type, ObjType::Droplet | ObjType::TinyDroplet) {
+        let progress = 1.0 - (1.0 - (age / 160.0).min(1.0)).powi(2);
+        let length = (combo as f32 / 200.0).clamp(0.35, 1.125);
+        let end = if assets.explosion_2.is_some() {
+            16.0
+        } else {
+            2.0
+        };
+        beam(
+            assets.explosion_2.as_ref(),
+            [1.0 + (end * length - 1.0) * progress, 0.9 + 0.2 * progress],
+            1.0 - age / 300.0,
+        );
+    }
+    let progress = 1.0 - (1.0 - (age / 500.0).min(1.0)).powi(2);
+    beam(
+        assets.explosion_1.as_ref(),
+        [0.9, 1.0 + 0.3 * progress],
+        1.0 - age / 700.0,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

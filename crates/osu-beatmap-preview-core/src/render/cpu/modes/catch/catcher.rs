@@ -19,11 +19,19 @@ struct Keyframe {
     facing_left: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CatcherExpression {
+    Idle,
+    Kiai,
+    #[cfg(feature = "replay")]
+    Fail,
+}
+
 #[derive(Clone, Debug)]
 pub struct CatcherPath {
     keys: Vec<Keyframe>,
     hyper_intervals: Vec<(f64, f64)>,
-    fail_intervals: Vec<(f64, f64)>,
+    expressions: Vec<(f64, CatcherExpression)>,
     colors: Vec<(f64, [f64; 3], bool)>,
     replay_range: Option<(f64, f64)>,
 }
@@ -47,7 +55,7 @@ impl CatcherPath {
                 })
                 .collect(),
             hyper_intervals: Vec::new(),
-            fail_intervals: Vec::new(),
+            expressions: Vec::new(),
             colors: Vec::new(),
             replay_range: Some((
                 gameplay.document.frames[0].time_ms as f64,
@@ -109,27 +117,29 @@ impl CatcherPath {
                 path.hyper_intervals.push((time, end));
             }
         }
-        // 记录回放漏接后的接盘失败表情区间; 下一次命中会提前结束失败状态.
+        // 表情一直持续到下次有效判定，漏香蕉不改变表情。
+        let kiai = crate::render::visibility::KiaiTimeline::new(&prepared.beatmap.timing_points);
         for event in &gameplay.events {
             if event.kind != crate::gameplay::events::EventKind::Judgement {
                 continue;
             }
-            if event.result.is_hit() {
-                if let Some(last) = path.fail_intervals.last_mut() {
-                    if last.1 > event.time {
-                        last.1 = event.time;
-                    }
+            let expression = if event.result.is_hit() {
+                if kiai.is_active_at(prepared.objects[event.object_id].start_time) {
+                    CatcherExpression::Kiai
+                } else {
+                    CatcherExpression::Idle
                 }
-            } else if event.maximum != crate::gameplay::events::HitResult::LargeBonus {
-                let start = event.time;
-                let end = start + 500.0;
-                if let Some(last) = path.fail_intervals.last_mut() {
-                    if start <= last.1 {
-                        last.1 = last.1.max(end);
-                        continue;
-                    }
-                }
-                path.fail_intervals.push((start, end));
+            } else if event.maximum == crate::gameplay::events::HitResult::LargeBonus {
+                continue;
+            } else {
+                CatcherExpression::Fail
+            };
+            if path
+                .expressions
+                .last()
+                .is_none_or(|&(_, last)| last != expression)
+            {
+                path.expressions.push((event.time, expression));
             }
         }
         path.build_facing();
@@ -218,11 +228,47 @@ impl CatcherPath {
         (dash, hyper)
     }
 
-    fn is_fail_at(&self, time: f64) -> bool {
-        let index = self
-            .fail_intervals
-            .partition_point(|&(start, _)| start <= time);
-        index > 0 && time < self.fail_intervals[index - 1].1
+    pub(super) fn catcher_sprite<'a>(
+        &self,
+        skin: &'a crate::skin::Skin,
+        time: i64,
+        layout: &AnimationLayout,
+    ) -> Option<&'a crate::skin::SkinSprite> {
+        let expression = if self.replay_range.is_some() {
+            let count = self.expressions.partition_point(|&(t, _)| t <= time as f64);
+            self.expressions[..count]
+                .last()
+                .map_or(CatcherExpression::Idle, |&(_, state)| state)
+        } else if layout.kiai_active_at(time) {
+            CatcherExpression::Kiai
+        } else {
+            CatcherExpression::Idle
+        };
+        let anim = match expression {
+            #[cfg(feature = "replay")]
+            CatcherExpression::Fail => skin.catch.catcher_fail.as_ref(),
+            CatcherExpression::Kiai => skin.catch.catcher_kiai.as_ref(),
+            CatcherExpression::Idle => None,
+        }
+        .or(skin.catch.catcher_idle.as_ref())?;
+        anim.frame_at(
+            time as f64,
+            anim.frames().len() as f64,
+            SkinAnimationMode::Loop,
+        )
+    }
+
+    // 只移动果堆和裁剪边界，接盘角色及实际判定线保持原位。
+    pub(crate) fn plate_offset(
+        &self,
+        skin: Option<&crate::skin::Skin>,
+        time: i64,
+        layout: &AnimationLayout,
+    ) -> f64 {
+        skin.and_then(|s| self.catcher_sprite(s, time, layout))
+            .map_or(0.0, |sprite| {
+                f64::from(sprite.top_padding) * layout.object_scale.abs() * layout.playfield_scale
+            })
     }
 
     /// 按预计算朝向二分查询当前翻转状态; 正在移动时取当前段方向, 静止时沿用最近一次非零位移方向.
@@ -416,21 +462,7 @@ impl CatcherPath {
         let Some(skin) = target.skin().cloned() else {
             return false;
         };
-        let fail = self.is_fail_at(time as f64);
-        let kiai = layout.kiai_active_at(time);
-        let anim = if fail {
-            skin.catch.catcher_fail.as_ref()
-        } else if kiai {
-            skin.catch.catcher_kiai.as_ref()
-        } else {
-            None
-        }
-        .or(skin.catch.catcher_idle.as_ref());
-        let Some(anim) = anim else {
-            return false;
-        };
-        let default_fps = skin.config.general.animation_framerate.unwrap_or(60.0);
-        let Some(sprite) = anim.frame_at(time as f64, default_fps, SkinAnimationMode::Loop) else {
+        let Some(sprite) = self.catcher_sprite(&skin, time, layout) else {
             return false;
         };
 
@@ -607,7 +639,7 @@ pub fn build_catcher_path(objects: &[RenderObject], circle_size: f64) -> Catcher
             facing_left: false,
         }],
         hyper_intervals: Vec::new(),
-        fail_intervals: Vec::new(),
+        expressions: Vec::new(),
         colors: Vec::new(),
         replay_range: None,
     };

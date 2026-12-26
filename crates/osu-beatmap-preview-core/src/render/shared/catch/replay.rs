@@ -1,6 +1,5 @@
 //! Catch 回放共享画面：真实接盘、堆叠与拖尾，复用主模式 HUD 和按键布局。
 use crate::render::shared::replay::{
-    feedback::{self, FeedbackVisuals},
     font::ArgonFont,
     hud::{self, HudLayout, HudVisuals},
     overlay::OverlayCanvas,
@@ -33,7 +32,6 @@ pub struct ReplayRenderPlan {
     catcher: CatcherDisplay,
     flashlight: Option<VisibilityTimeline>,
     hud: HudVisuals,
-    feedback: FeedbackVisuals,
     misses: Vec<(f64, usize, Arc<Img>)>,
 }
 impl ReplayRenderPlan {
@@ -78,8 +76,7 @@ impl ReplayRenderPlan {
             prepared.mods.settings.flashlight.then(|| {
                 VisibilityTimeline::from_replay(&gameplay, &prepared.beatmap.break_periods)
             });
-        let hud = HudVisuals::new(&gameplay, font.clone(), layout.render_scale, [1.0; 3]);
-        let feedback = FeedbackVisuals::new(layout.render_scale, font.as_ref());
+        let hud = HudVisuals::new(&gameplay, font, layout.render_scale, [1.0; 3]);
         let mut sprites = std::collections::HashMap::new();
         let misses = gameplay
             .events
@@ -122,7 +119,6 @@ impl ReplayRenderPlan {
             catcher,
             flashlight,
             hud,
-            feedback,
             misses,
         })
     }
@@ -146,6 +142,7 @@ impl ReplayRenderPlan {
         );
         let mut target = crate::render::shared::draw::SkinnedImg::new(image, skin, time);
         self.draw_misses(&mut target, time);
+        self.draw_lighting(&mut target, time);
         self.catcher
             .draw_catcher_cpu_with_skin(image, time, &self.layout, skin);
     }
@@ -159,6 +156,7 @@ impl ReplayRenderPlan {
             Some(&self.catcher),
         );
         self.draw_misses(scene, time);
+        self.draw_lighting(scene, time);
         self.catcher.draw_catcher_scene(scene, time, &self.layout);
     }
     pub fn draw_overlay(&self, image: &mut Img, time: i64) {
@@ -219,45 +217,53 @@ impl ReplayRenderPlan {
             );
         }
     }
-    fn overlay_to(&self, target: &mut impl OverlayCanvas, time: i64) {
+    fn draw_lighting(&self, target: &mut impl OverlayCanvas, time: i64) {
+        let Some(skin) = target.skin().cloned() else {
+            return;
+        };
+        if skin.catch.catcher_idle.is_none() && skin.catch.fruit_pear.is_none() {
+            return;
+        }
         let layout = &self.layout;
-        let scale = layout.render_scale;
+        let y = layout.playfield_top
+            + STABLE_CATCHER_Y * layout.playfield_scale
+            + self.path.plate_offset(Some(&skin), time, layout);
+        let x = self.path.position_at(time);
+        let unit = layout.object_scale.abs() * layout.playfield_scale;
         for event in self
             .gameplay
-            .events_between(time as f64 - 800.0, time as f64)
+            .events_between(time as f64 - 700.0, time as f64)
         {
-            if event.kind != crate::gameplay::events::EventKind::Judgement
-                || event.result.is_hit()
-                || event.maximum == crate::gameplay::events::HitResult::LargeBonus
+            if event.kind != crate::gameplay::events::EventKind::Judgement || !event.result.is_hit()
             {
                 continue;
             }
             let object = &self.prepared.objects[event.object_id];
-            let age = time as f64 - event.time;
-            let position = [
-                layout.playfield_left + object.x * layout.playfield_scale,
-                layout.playfield_top + STABLE_CATCHER_Y * layout.playfield_scale - 20.0 * scale,
+            let dx = object.x
+                - event
+                    .position
+                    .map_or(256.0, |p| f64::from(p[0]).clamp(0.0, 512.0));
+            let center = [
+                (layout.playfield_left + (x + dx) * layout.playfield_scale) as f32,
+                y as f32,
             ];
-            if event.result == crate::gameplay::events::HitResult::Miss {
-                feedback::draw_judgement(
-                    target,
-                    &self.feedback,
-                    event.result,
-                    event.id,
-                    position,
-                    scale,
-                    age,
-                );
-            } else if age < 600.0 {
-                target.additive_transformed(
-                    &self.feedback.tick_misses[1],
-                    position,
-                    1.0,
-                    0.0,
-                    1.0 - age / 600.0,
-                );
-            }
+            let age = (time as f64 - event.time) as f32;
+            let combo = self.gameplay.state_at(event.time).combo;
+            super::skin::draw_lighting(
+                target,
+                &skin.catch,
+                object,
+                center,
+                unit as f32,
+                age,
+                combo,
+            );
         }
+    }
+
+    fn overlay_to(&self, target: &mut impl OverlayCanvas, time: i64) {
+        let layout = &self.layout;
+        let scale = layout.render_scale;
         if let Some(timeline) = &self.flashlight {
             let mask = Flashlight {
                 center: [

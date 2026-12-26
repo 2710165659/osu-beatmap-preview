@@ -169,13 +169,14 @@ impl CatcherDisplay {
         &self,
         time: i64,
         layout: &AnimationLayout,
+        plate_offset: f64,
         mut draw: impl FnMut(&RenderObject, [f64; 2], f64, u8, Option<i64>),
     ) {
         let time = time as f64;
         let scale = layout.playfield_scale;
         let origin = [
             layout.playfield_left,
-            layout.playfield_top + STABLE_CATCHER_Y * scale,
+            layout.playfield_top + STABLE_CATCHER_Y * scale + plate_offset,
         ];
         let mut emit =
             |note: &CaughtNote, center: f64, displacement: [f64; 2], alpha, clip_bottom| {
@@ -235,11 +236,13 @@ impl CatcherDisplay {
         &self,
         time: i64,
         layout: &AnimationLayout,
+        plate_offset: f64,
         mut draw: impl FnMut(&RenderObject, [f64; 2], f64, u8, Option<i64>),
     ) {
         self.notes_at(
             time,
             layout,
+            plate_offset,
             |object, position, diameter, alpha, clip_bottom| {
                 // 长 Combo 的果堆可能超出画布；保留 hyperdash 外环和抗锯齿边缘。
                 let radius = diameter.abs() / 2.0 * if object.hyper_dash { 1.6 } else { 1.0 } + 2.0;
@@ -269,6 +272,7 @@ impl CatcherDisplay {
         self.visible_notes_at(
             time,
             layout,
+            self.path.plate_offset(skin, time, layout),
             |object, position, diameter, alpha, clip_bottom| {
                 let clip = clip_bottom.map(|bottom| SceneRect {
                     x: 0.0,
@@ -303,6 +307,8 @@ impl CatcherDisplay {
         self.visible_notes_at(
             time,
             layout,
+            self.path
+                .plate_offset(scene.skin().map(Arc::as_ref), time, layout),
             |object, position, diameter, alpha, clip_bottom| {
                 if let Some(bottom) = clip_bottom {
                     if !clipped {
@@ -386,7 +392,7 @@ mod tests {
         layout.playfield_left *= scale;
         layout.playfield_top *= scale;
         let mut notes = Vec::new();
-        display.notes_at(time, &layout, |_, position, diameter, alpha, _| {
+        display.notes_at(time, &layout, 0.0, |_, position, diameter, alpha, _| {
             notes.push((position, diameter, alpha));
         });
         notes
@@ -601,6 +607,7 @@ mod tests {
                     display.notes_at(
                         time,
                         &layout,
+                        0.0,
                         |object, position, diameter, alpha, clip_bottom| {
                             draw_catch_object_clipped(
                                 &mut expected,
@@ -619,11 +626,43 @@ mod tests {
                     assert!(actual.data == expected.data, "scale={scale}, time={time}");
                     if time == 2022 {
                         let mut visible = 0;
-                        display.visible_notes_at(time, &layout, |_, _, _, _, _| visible += 1);
+                        display.visible_notes_at(time, &layout, 0.0, |_, _, _, _, _| visible += 1);
                         assert!(visible > 0 && visible < 1023);
                     }
                 }
             });
         }
+    }
+
+    #[test]
+    fn skin_padding_moves_the_caught_stack_clip_to_the_plate_without_moving_the_catcher() {
+        use crate::skin::{Skin, SkinAnimation, SkinSprite};
+        let display = build_display(&[fruit(256.0, 1000)]);
+        let layout = build_animation_layout(5.0, 5.0, OutputFormat::Gif);
+        let mut skin = Skin::default();
+        let mut image = Img::new(128, 80, [0; 4]);
+        image.set_rect_size(0, 32, 128, 48, [255; 4]);
+        skin.catch.catcher_idle = Some(SkinAnimation::single(SkinSprite::new(
+            Arc::new(image),
+            true,
+        )));
+        let skin = Arc::new(skin);
+        let line = layout.playfield_top + STABLE_CATCHER_Y * layout.playfield_scale;
+        let plate = (line + 16.0 * layout.object_scale * layout.playfield_scale).round() as i64;
+        let mut frame = Img::new(
+            layout.frame_width as u32,
+            layout.frame_height as u32,
+            [0; 4],
+        );
+        display.draw_notes_cpu_with_skin(&mut frame, 1000, &layout, Some(&skin));
+        let x = (layout.playfield_left + 256.0 * layout.playfield_scale).round() as u32;
+        assert!(frame.get(x, plate as u32 - 1)[3] > 0);
+        assert_eq!(frame.get(x, plate as u32)[3], 0);
+        let mut scene = FrameSceneBuilder::new(frame.w, frame.h, 1000).with_skin(Some(&skin));
+        display.draw_notes_scene(&mut scene, 1000, &layout);
+        display.draw_catcher_scene(&mut scene, 1000, &layout);
+        let scene = scene.finish();
+        assert!(scene.commands.iter().any(|cmd| matches!(cmd,crate::render::scene::DrawCommand::PushClip(rect) if rect.height==plate as f32)));
+        assert!(scene.commands.iter().any(|cmd| matches!(cmd,crate::render::scene::DrawCommand::TransformedSprite{position,origin,..} if position[1]==line as f32 && origin[1]==0.0)));
     }
 }
