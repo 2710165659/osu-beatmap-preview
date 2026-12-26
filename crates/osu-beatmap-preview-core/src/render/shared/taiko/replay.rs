@@ -195,23 +195,13 @@ impl ReplayRenderPlan {
                 judgement_line_x(&self.layout) as f64,
                 gif_row_center_y(0, &self.layout) as f64,
             ];
-            let scale = self.layout.row_height as f64 / TAIKO_BASE_HEIGHT;
-            let age = time as f64 - event.time;
-            if let Some(skin) = target.skin().cloned() {
-                let strong =
-                    self.objects[event.object_id].hit_object.hitsound & HIT_SOUNDS_STRONG != 0;
-                if feedback::draw_judgement_skinned(
-                    target,
-                    &skin,
-                    event.result,
-                    strong,
-                    position,
-                    scale,
-                    age,
-                ) {
-                    continue;
-                }
+            if target
+                .skin()
+                .is_some_and(|skin| feedback::explosion(skin, event.result).is_some())
+            {
+                continue;
             }
+            let age = time as f64 - event.time;
             feedback::draw_judgement(
                 target,
                 &self.feedback,
@@ -257,7 +247,6 @@ impl ReplayRenderPlan {
         let layout = &self.layout;
         let center_y = gif_row_center_y(0, layout);
         let left = judgement_line_x(layout);
-        let right = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
         let skin = target.skin().cloned();
         let last_hit = self
             .gameplay
@@ -276,29 +265,43 @@ impl ReplayRenderPlan {
         if let Some(skin) = skin.as_deref().filter(|skin| skin::has_track_skin(skin)) {
             skin::draw_track_background(target, layout, Some(skin));
             skin::draw_track_effects(target, layout, skin, frame);
+            // Legacy 判定爆光在判定圈、小节线、音符和飞出物件下方。
+            for event in self
+                .gameplay
+                .events_between(time as f64 - 300.0, time as f64)
+            {
+                if event.kind != crate::gameplay::events::EventKind::Judgement
+                    || event.node_id.is_some()
+                {
+                    continue;
+                }
+                let second_age = self
+                    .gameplay
+                    .objects
+                    .get(event.object_id)
+                    .and_then(|object| object.nodes.first())
+                    .copied()
+                    .flatten()
+                    .filter(|(at, result)| {
+                        *at <= time as f64
+                            && *result == crate::gameplay::events::HitResult::LargeBonus
+                    })
+                    .map(|(at, _)| time as f64 - at);
+                feedback::draw_explosion(
+                    target,
+                    skin,
+                    event.result,
+                    second_age,
+                    [left as f32, center_y as f32],
+                    layout.row_height as f32 / TAIKO_BASE_HEIGHT as f32,
+                    time as f64 - event.time,
+                );
+            }
+            skin::draw_target(target, layout, Some(&skin.taiko));
         } else {
             target.shared_sprite(&self.track, 0, gif_row_top(0, layout));
         }
-        for line in &self.lines {
-            let alpha =
-                crate::render::cpu::modes::taiko::animation::measure_line_alpha(line.time, time);
-            let x = object_x(line.time, time as f64, line.multiplier, layout);
-            if alpha > 0.0 && (left..right).contains(&x) {
-                let mut color = ANIMATION_MEASURE_LINE_COLOR;
-                color[3] = (f64::from(color[3]) * alpha).round() as u8;
-                let h = (layout.row_height as f64 * MEASURE_LINE_HEIGHT_RATIO).round() as i64;
-                target.fill_rect_size(
-                    x,
-                    center_y - h / 2,
-                    crate::render::geometry::scale_stroke_px(
-                        MEASURE_LINE_WIDTH as f64,
-                        layout.render_scale,
-                    ),
-                    h,
-                    color,
-                );
-            }
-        }
+        draw_measure_lines(target, &self.lines, layout, 0, time);
         CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
             for (id, object) in self.objects.iter().enumerate().rev() {
@@ -465,7 +468,7 @@ mod tests {
             (1000, 0, HitResult::Miss, 3, Some((1280, 960))),
         ] {
             let beatmap = crate::parse_beatmap_bytes(
-            b"osu file format v14\n[General]\nMode:1\n[Difficulty]\nOverallDifficulty:5\nHPDrainRate:5\nSliderMultiplier:1\nSliderTickRate:1\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n0,0,1000,1,0\n",
+            b"osu file format v14\n[General]\nMode:1\n[Difficulty]\nOverallDifficulty:5\nHPDrainRate:5\nSliderMultiplier:1\nSliderTickRate:1\n[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n0,0,1000,1,0\n0,0,1300,1,0\n",
         )
         .unwrap();
             let document = Arc::new(ReplayDocument {
@@ -545,6 +548,36 @@ mod tests {
                     }),
                     "Argon PRO 的 Great 不显示文字或判定粒子"
                 );
+                use crate::skin::{Skin, SkinAnimation, SkinSprite};
+                let sprite = || SkinSprite::new(Arc::new(Img::new(32, 32, [255; 4])), false);
+                let (flash, target, note) = (sprite(), sprite(), sprite());
+                let mut skin = Skin::default();
+                skin.taiko.hit_300 = Some(SkinAnimation::single(flash.clone()));
+                skin.taiko.hit_target = Some(target.clone());
+                skin.taiko.hit_circle = Some(note.clone());
+                let skin = Arc::new(skin);
+                let mut builder = FrameSceneBuilder::new(
+                    plan.layout.image_width as u32,
+                    plan.layout.image_height as u32,
+                    time,
+                )
+                .with_skin(Some(&skin));
+                plan.draw_scene(&mut builder, time);
+                plan.draw_scene_overlay(&mut builder, time);
+                let scene = builder.finish();
+                let order = |sprite: &SkinSprite| {
+                    scene
+                        .commands
+                        .iter()
+                        .rposition(|cmd| {
+                            matches!(cmd,
+                                DrawCommand::TransformedSprite {resource, ..}
+                                if Arc::ptr_eq(&scene.resources[resource], &sprite.image)
+                            )
+                        })
+                        .unwrap()
+                };
+                assert!(order(&flash) < order(&target) && order(&target) < order(&note));
                 continue;
             }
             let label = &plan.feedback.labels[label_index];

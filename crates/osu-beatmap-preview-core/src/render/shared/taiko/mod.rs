@@ -5,3 +5,4 @@ mod feedback;
 #[cfg(feature = "replay")]
 pub mod replay;
 pub(crate) mod skin;
+pub(crate) mod swell;

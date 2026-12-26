@@ -3,21 +3,22 @@
 use crate::domain::errors::{PreviewError, Result};
 use crate::domain::models::Beatmap;
 use crate::domain::mods::ModSettings;
-use crate::render::cpu::modes::taiko::animation::measure_line_alpha;
+#[cfg(test)]
+use crate::render::cpu::modes::taiko::animation_render::gif_row_center_y;
 use crate::render::cpu::modes::taiko::animation_render::{
     build_multiplier_points, build_video_animation_layout, can_skip, compute_time_range,
-    draw_hit_object_state, gif_row_center_y, judgement_line_x, object_x,
-    prepare_hit_objects_with_mods, prepare_measure_lines, taiko_flashlight,
-    taiko_visibility_timeline, AnimationLayout, MultiplierLookup, PreparedAnimationPoint,
-    PreparedTaikoHitObject,
+    draw_hit_object_state, draw_measure_lines, judgement_line_x, prepare_hit_objects_with_mods,
+    prepare_measure_lines, taiko_flashlight, taiko_visibility_timeline, AnimationLayout,
+    MultiplierLookup, PreparedAnimationPoint, PreparedTaikoHitObject,
 };
+#[cfg(test)]
 use crate::render::cpu::modes::taiko::constants::*;
 use crate::render::cpu::modes::taiko::timing::{
     apply_taiko_object_mods, effective_overall_difficulty, effective_slider_multiplier,
     effective_timing_points, taiko_hit_objects,
 };
 use crate::render::geometry::{GameMode, OutputFormat};
-use crate::render::scene::{FrameSceneBuilder, SceneRect};
+use crate::render::scene::FrameSceneBuilder;
 use crate::render::shared::taiko::beat::{BeatTimeline, TaikoFrame};
 use crate::render::shared::taiko::skin::{draw_track_background, draw_track_effects};
 use crate::render::wgpu::RealtimeFrameSource;
@@ -109,6 +110,11 @@ pub fn prepare_realtime(
             draw_track_background(&mut scene, &layout, skin.map(Arc::as_ref));
             if let Some(skin) = skin {
                 draw_track_effects(&mut scene, &layout, skin, frame);
+                crate::render::shared::taiko::skin::draw_target(
+                    &mut scene,
+                    &layout,
+                    Some(&skin.taiko),
+                );
             }
             draw_objects_scene(
                 &mut scene,
@@ -134,15 +140,6 @@ pub fn prepare_realtime(
     ))
 }
 
-fn rect(x: i64, y: i64, width: i64, height: i64) -> SceneRect {
-    SceneRect {
-        x: x as f32,
-        y: y as f32,
-        width: width.max(0) as f32,
-        height: height.max(0) as f32,
-    }
-}
-
 #[cfg(test)]
 fn draw_background_scene(scene: &mut FrameSceneBuilder, layout: &AnimationLayout) {
     draw_track_background(scene, layout, None);
@@ -158,14 +155,7 @@ fn draw_objects_scene(
     let snapshot_time = frame.time;
     let clip_left = judgement_line_x(layout);
     let clip_right = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
-    draw_measure_lines_scene(
-        scene,
-        measure_lines,
-        layout,
-        snapshot_time,
-        clip_left,
-        clip_right,
-    );
+    draw_measure_lines(scene, measure_lines, layout, 0, snapshot_time);
     TAIKO_REALTIME_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         for hit_object in hit_objects.iter().rev() {
@@ -175,37 +165,6 @@ fn draw_objects_scene(
             draw_hit_object_state::<bool>(scene, hit_object, layout, 0, frame, &mut cache, None);
         }
     });
-}
-
-fn draw_measure_lines_scene(
-    scene: &mut FrameSceneBuilder,
-    measure_lines: &[PreparedAnimationPoint],
-    layout: &AnimationLayout,
-    snapshot_time: i64,
-    left_bound: i64,
-    right_bound: i64,
-) {
-    let height = (layout.row_height as f64 * MEASURE_LINE_HEIGHT_RATIO)
-        .round()
-        .max(1.0) as i64;
-    let top = gif_row_center_y(0, layout) - height / 2;
-    let width =
-        crate::render::geometry::scale_stroke_px(MEASURE_LINE_WIDTH as f64, layout.render_scale);
-    for line in measure_lines {
-        let alpha = measure_line_alpha(line.time, snapshot_time);
-        if alpha <= 0.0 {
-            continue;
-        }
-        let center = object_x(line.time, snapshot_time as f64, line.multiplier, layout);
-        let left = (center - width / 2).max(left_bound);
-        let right = (left + width).min(right_bound);
-        if right <= left {
-            continue;
-        }
-        let mut color = ANIMATION_MEASURE_LINE_COLOR;
-        color[3] = (color[3] as f64 * alpha).round().clamp(0.0, 255.0) as u8;
-        scene.rectangle(rect(left, top, right - left, height), color);
-    }
 }
 
 #[cfg(test)]

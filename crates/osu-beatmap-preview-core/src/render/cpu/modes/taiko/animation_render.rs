@@ -792,21 +792,13 @@ pub fn draw_hit_objects_with_skin(
     let snapshot_time = frame.time;
     if let Some(skin) = skin {
         super::skin::draw_track_effects(image, layout, skin, frame);
+        super::skin::draw_target(image, layout, Some(&skin.taiko));
     }
     let left_bound = judgement_line_x(layout);
     let right_bound = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
 
-    draw_measure_lines(
-        image,
-        measure_lines,
-        layout,
-        row_index,
-        snapshot_time,
-        left_bound,
-        right_bound,
-    );
-
     let mut target = crate::render::shared::draw::SkinnedImg::new(image, skin, snapshot_time);
+    draw_measure_lines(&mut target, measure_lines, layout, row_index, snapshot_time);
     for hit_object in hit_objects.iter().rev() {
         if can_skip(hit_object, snapshot_time, layout, left_bound, right_bound) {
             continue;
@@ -823,16 +815,17 @@ pub fn draw_hit_objects_with_skin(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_measure_lines(
-    image: &mut Img,
+pub(crate) fn draw_measure_lines(
+    image: &mut impl OverlayCanvas,
     measure_lines: &[PreparedAnimationPoint],
     layout: &AnimationLayout,
     row_index: i64,
     snapshot_time: i64,
-    left_bound: i64,
-    right_bound: i64,
 ) {
+    let left_bound = judgement_line_x(layout);
+    let right_bound = layout.playfield_left + layout.left_panel_width + layout.right_panel_width;
+    let skin = image.skin().cloned();
+    let bar = skin.as_ref().and_then(|s| s.taiko.bar_line.as_ref());
     let height = pyround(layout.row_height as f64 * MEASURE_LINE_HEIGHT_RATIO).max(1);
     let center_y = gif_row_center_y(row_index, layout);
     let top = center_y - height / 2;
@@ -844,6 +837,31 @@ fn draw_measure_lines(
             continue;
         }
         let center_x = object_x(line.time, snapshot_time as f64, line.multiplier, layout);
+        if let Some(sprite) = bar {
+            let [w, h] = sprite.logical_size();
+            let width = height as f32 * w / h;
+            if center_x as f32 + width / 2.0 <= left_bound as f32
+                || center_x as f32 - width / 2.0 >= right_bound as f32
+            {
+                continue;
+            }
+            let mut spec = crate::render::skin::centered(
+                [center_x as f32, center_y as f32],
+                [width, height as f32],
+            );
+            spec.color[3] = (alpha * 255.0).round() as u8;
+            image.skin_sprite_clipped(
+                sprite,
+                spec,
+                crate::render::scene::SceneRect {
+                    x: left_bound as f32,
+                    y: top as f32,
+                    width: (right_bound - left_bound) as f32,
+                    height: height as f32,
+                },
+            );
+            continue;
+        }
         let width = crate::render::geometry::scale_stroke_px(
             MEASURE_LINE_WIDTH as f64,
             layout.render_scale,
@@ -1039,31 +1057,24 @@ pub(crate) fn draw_hit_object_state<T: TaikoReplayHitResult>(
         if alpha <= 0.0 {
             return;
         }
-        let (center_x, center_y, diameter) =
-            swell_frame_geometry(hit_object, layout, row_index, snapshot_time);
         if let Some(skin) = target.skin().cloned() {
-            let taiko = &skin.taiko;
-            let sprite = if snapshot_time < base.start_time {
-                taiko
-                    .spinner_warning
-                    .as_ref()
-                    .or(taiko.spinner_circle.as_ref())
-            } else {
-                taiko.spinner_circle.as_ref()
-            };
-            if let Some(sprite) = sprite {
-                let fade =
-                    ((snapshot_time as f64 - completed_at) / SWELL_BODY_FADE_MS).clamp(0.0, 1.0);
-                super::skin::draw_swell(
-                    target,
-                    sprite,
-                    [center_x as f32, center_y as f32],
-                    diameter,
-                    alpha * (1.0 - fade),
-                );
+            if crate::render::shared::taiko::swell::draw(
+                target,
+                &skin,
+                hit_object,
+                layout,
+                row_index,
+                snapshot_time,
+                x,
+                alpha,
+                completed_at,
+                replay_state,
+            ) {
                 return;
             }
         }
+        let (center_x, center_y, diameter) =
+            swell_frame_geometry(hit_object, layout, row_index, snapshot_time);
         let (width, height) = target.dimensions();
         let padding = crate::render::geometry::scale_stroke_px(3.0, layout.render_scale);
         // 局部原点取偶数，保持 round-half-even 在半像素边界的奇偶性。
@@ -2037,6 +2048,85 @@ mod tests {
         layout.content.height = layout.row_height;
         layout.content.y = layout.first_row_top;
         layout
+    }
+
+    #[test]
+    fn skinned_swell_reads_only_successful_hits_before_the_frame_and_keeps_clear_separate() {
+        use crate::render::scene::{DrawCommand, FrameSceneBuilder};
+        use crate::skin::{Skin, SkinSprite};
+        use std::sync::Arc;
+        let layout = swell_test_layout(1.25);
+        let mut objects = prepare_hit_objects(
+            &[TaikoHitObject {
+                start_time: 1000,
+                end_time: 3000,
+                hit_type: SWELL_FLAG,
+                hitsound: 0,
+                samples: Vec::new(),
+            }],
+            &MultiplierLookup {
+                points: build_multiplier_points(&[], 1.0),
+            },
+            &[],
+            1.0,
+        );
+        objects[0].swell_required_hits = 3;
+        let sprite = || SkinSprite::new(Arc::new(Img::new(32, 32, [255; 4])), false);
+        let (circle, ring, two, one, clear) = (sprite(), sprite(), sprite(), sprite(), sprite());
+        let mut skin = Skin::default();
+        skin.taiko.spinner_circle = Some(circle.clone());
+        skin.taiko.spinner_approach_circle = Some(ring.clone());
+        skin.taiko.spinner_osu = Some(clear.clone());
+        skin.common.score_digits.digits[2] = Some(two.clone());
+        skin.common.score_digits.digits[1] = Some(one.clone());
+        let skin = Arc::new(skin);
+        let replay = TaikoReplayDrawState {
+            head: None,
+            end: Some((2000.0, true)),
+            nodes: &[
+                Some((1100.0, true)),
+                Some((1500.0, true)),
+                Some((2000.0, true)),
+            ],
+        };
+        let draw = |time| {
+            let mut builder = FrameSceneBuilder::new(500, 376, time).with_skin(Some(&skin));
+            draw_hit_object_state(
+                &mut builder,
+                &objects[0],
+                &layout,
+                0,
+                TaikoFrame::still(time),
+                &mut RenderCache::default(),
+                Some(&replay),
+            );
+            let scene = builder.finish();
+            scene
+                .commands
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::TransformedSprite {
+                        resource,
+                        size,
+                        rotation,
+                        ..
+                    } => {
+                        let id = [&circle, &ring, &two, &one, &clear]
+                            .iter()
+                            .position(|sp| Arc::ptr_eq(&sp.image, &scene.resources[resource]))?;
+                        Some((id, size[0], *rotation))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let first = draw(1300);
+        let next = draw(1600);
+        assert_eq!((first[2].0, next[2].0), (2, 3));
+        assert!(first[1].1 > next[1].1 && first[0].2 != next[0].2);
+        assert_eq!(draw(2400)[0].0, 4);
+        assert!(draw(2700).is_empty());
+        assert_eq!(first, draw(1300));
     }
 
     fn render_test_swell(snapshot_time: i64) -> Img {

@@ -38,6 +38,10 @@ pub(crate) fn has_track_skin(skin: &Skin) -> bool {
     taiko.bar_left.is_some()
         || taiko.bar_right.is_some()
         || taiko.hit_target.is_some()
+        || taiko.big_circle.is_some()
+        || taiko.hit_0.is_some()
+        || taiko.hit_100.is_some()
+        || taiko.hit_300.is_some()
         || taiko.bar_right_glow.is_some()
         || taiko.glow.is_some()
 }
@@ -183,25 +187,33 @@ pub(crate) fn draw_track_effects(
             ),
         );
     }
-    draw_target(target, layout, Some(taiko));
 }
 
-fn draw_target(
+pub(crate) fn draw_target(
     target: &mut impl OverlayCanvas,
     layout: &AnimationLayout,
     taiko: Option<&crate::skin::TaikoSkinAssets>,
 ) {
     let center_y = gif_row_center_y(0, layout) as f32;
     let target_x = judgement_line_x(layout) as f32;
-    if let Some(hit_target) = taiko.and_then(|taiko| taiko.hit_target.as_ref()) {
-        let scale = layout.normal_note_diameter as f32 / TAIKO_NOTE_BASE_PX;
-        target.skin_sprite(
-            hit_target,
-            centered(
-                [target_x, center_y],
-                sprite_size_by_scale(hit_target, scale),
-            ),
-        );
+    if let Some(taiko) = taiko.filter(|t| t.hit_target.is_some() || t.big_circle.is_some()) {
+        let scale = layout.row_height as f32 / TAIKO_BASE_HEIGHT as f32;
+        for (sprite, factor, alpha) in [
+            (&taiko.hit_target, 0.83, 0.47),
+            (&taiko.big_circle, 0.8, 0.22),
+        ] {
+            if let Some(sprite) = sprite {
+                target.skin_sprite(
+                    sprite,
+                    tinted_centered(
+                        [target_x, center_y],
+                        sprite_size_by_scale(sprite, scale * factor),
+                        [255; 3],
+                        alpha,
+                    ),
+                );
+            }
+        }
     } else {
         let diameter = layout.normal_note_diameter as f32;
         target.ring(

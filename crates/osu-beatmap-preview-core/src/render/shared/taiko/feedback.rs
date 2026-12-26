@@ -1,4 +1,4 @@
-//! Taiko 判定反馈遵循游戏内 Argon PRO 2022 的可见性与动画节奏。
+//! Taiko 的 Legacy 爆光位于音符后方，Argon PRO 判定文字作为前景回退。
 use crate::gameplay::events::HitResult;
 use crate::render::shared::replay::{feedback::FeedbackVisuals, overlay::OverlayCanvas};
 use crate::render::skin::centered;
@@ -76,65 +76,66 @@ pub(super) fn draw_judgement(
     true
 }
 
-pub(super) fn draw_judgement_skinned(
+pub(super) fn explosion(skin: &Skin, result: HitResult) -> Option<&crate::skin::SkinAnimation> {
+    match result {
+        HitResult::Great => skin.taiko.hit_300.as_ref(),
+        HitResult::Ok => skin.taiko.hit_100.as_ref(),
+        HitResult::Miss => skin.taiko.hit_0.as_ref(),
+        _ => None,
+    }
+}
+
+pub(super) fn draw_explosion(
     target: &mut impl OverlayCanvas,
     skin: &Skin,
     result: HitResult,
-    strong: bool,
-    position: [f64; 2],
-    scale: f64,
+    second_age: Option<f64>,
+    position: [f32; 2],
+    scale: f32,
     age: f64,
-) -> bool {
-    let taiko = &skin.taiko;
-    let animation = match result {
-        HitResult::Great => {
-            if strong {
-                taiko.hit_300k.as_ref().or(taiko.hit_300.as_ref())
-            } else {
-                taiko.hit_300.as_ref()
-            }
-        }
-        HitResult::Ok => {
-            if strong {
-                taiko.hit_100k.as_ref().or(taiko.hit_100.as_ref())
-            } else {
-                taiko.hit_100.as_ref()
-            }
-        }
-        HitResult::Miss => taiko.hit_0.as_ref(),
+) {
+    let Some(normal) = explosion(skin, result) else {
+        return;
+    };
+    let strong = match result {
+        HitResult::Great => skin.taiko.hit_300k.as_ref(),
+        HitResult::Ok => skin.taiko.hit_100k.as_ref(),
         _ => None,
     };
-    let Some(animation) = animation else {
-        return false;
-    };
-
-    let duration = 800.0;
-    if !(0.0..duration).contains(&age) {
-        return true;
+    let alpha = (age / 120.0).min((300.0 - age) / 180.0);
+    if alpha <= 0.0 {
+        return;
     }
-
-    let default_fps = skin.config.general.animation_framerate.unwrap_or(60.0);
-    let Some(sprite) = animation.frame_at(age, default_fps, SkinAnimationMode::HoldLast) else {
-        return true;
-    };
-
-    let progress = (age / duration).clamp(0.0, 1.0);
-    let alpha = 1.0 - out_quint(progress);
-    let (y_offset, zoom) = if result == HitResult::Miss {
-        (60.0 * scale * progress.powi(3), 1.0)
+    let zoom = if normal.frames().len() > 1 {
+        1.0
+    } else if age < 96.0 {
+        0.6 + 0.5 * age / 96.0
+    } else if age < 144.0 {
+        1.1 - 0.2 * (age - 96.0) / 48.0
     } else {
-        let pop = 1.0 + 0.15 * (1.0 - (age / 120.0).clamp(0.0, 1.0));
-        (-20.0 * scale * progress, pop)
+        0.9 + 0.1 * ((age - 144.0) / 24.0).min(1.0)
     };
-    let [w, h] = sprite.logical_size();
-    let s = (scale * zoom) as f32;
-    let mut spec = centered(
-        [position[0] as f32, (position[1] + y_offset) as f32],
-        [w * s, h * s],
-    );
-    spec.color = [255, 255, 255, (alpha.clamp(0.0, 1.0) * 255.0).round() as u8];
-    target.skin_sprite(sprite, spec);
-    true
+    let mut draw = |anim: &crate::skin::SkinAnimation, opacity: f64| {
+        if opacity <= 0.0 {
+            return;
+        }
+        if let Some(sprite) = anim.frame_at_fps(age, 60.0, SkinAnimationMode::HoldLast) {
+            let mut spec = centered(
+                position,
+                sprite.logical_size().map(|v| v * scale * zoom as f32),
+            );
+            spec.color[3] = (alpha * opacity * 255.0).round() as u8;
+            target.skin_sprite(sprite, spec);
+        }
+    };
+    // 两张贴图从第一击同时计时，只有实际命中的第二击触发交叉淡化。
+    if let (Some(strong), Some(elapsed)) = (strong, second_age) {
+        let mix = out_quint(elapsed / 50.0);
+        draw(normal, 1.0 - mix);
+        draw(strong, mix);
+    } else {
+        draw(normal, 1.0);
+    }
 }
 
 fn out_quint(t: f64) -> f64 {
@@ -255,6 +256,49 @@ mod tests {
                 assert!(scene.finish().commands.is_empty());
                 assert!(image.data.iter().all(|byte| *byte == 0));
             }
+        }
+    }
+
+    #[test]
+    fn legacy_strong_sprite_crossfades_only_after_the_second_hit() {
+        use crate::{
+            render::Img,
+            skin::{SkinAnimation, SkinSprite},
+        };
+        let sprite = || SkinSprite::new(Arc::new(Img::new(32, 32, [255; 4])), false);
+        let mut skin = Skin::default();
+        let normal = sprite();
+        let strong = sprite();
+        skin.taiko.hit_300 = Some(SkinAnimation::single(normal.clone()));
+        skin.taiko.hit_300k = Some(SkinAnimation::single(strong.clone()));
+        for (age, second, expected) in [
+            (120.0, None, vec![false]),
+            (40.0, Some(10.0), vec![false, true]),
+            (120.0, Some(90.0), vec![true]),
+            (300.0, None, vec![]),
+        ] {
+            let mut builder = FrameSceneBuilder::new(200, 200, age as i64);
+            draw_explosion(
+                &mut builder,
+                &skin,
+                HitResult::Great,
+                second,
+                [100.0; 2],
+                1.0,
+                age,
+            );
+            let scene = builder.finish();
+            let actual: Vec<_> = scene
+                .commands
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::TransformedSprite { resource, .. } => {
+                        Some(Arc::ptr_eq(&scene.resources[resource], &strong.image))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(actual, expected);
         }
     }
 }
