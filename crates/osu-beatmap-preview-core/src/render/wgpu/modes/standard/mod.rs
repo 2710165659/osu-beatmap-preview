@@ -285,8 +285,9 @@ fn render_scene(
         cursor.draw(
             &mut scene,
             time as f64,
-            context.cursor_scale(),
+            context,
             cursor.position_at(time),
+            |_, _| true,
             |scene, sprite, x, y| {
                 let (w, h) = (sprite.w as f64, sprite.h as f64);
                 scene.sprite(

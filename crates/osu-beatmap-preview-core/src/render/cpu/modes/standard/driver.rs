@@ -75,30 +75,25 @@ pub fn render_frame(
     if context.show_cursor {
         if let Some(cache) = &context.autoplay {
             let cursor = cache.get(context);
-            cursor.visit_trail(
+            let mut canvas = crate::render::shared::draw::SkinnedImg::new(
+                &mut frame,
+                context.custom_skin.as_ref(),
                 snapshot_time,
-                context.cursor_scale(),
-                |from, to, width, alpha| {
-                    frame.draw_line(
-                        from[0],
-                        from[1],
-                        to[0],
-                        to[1],
-                        width,
-                        [255, 255, 255, alpha],
+            );
+            cursor.draw(
+                &mut canvas,
+                snapshot_time as f64,
+                context,
+                cursor.position_at(snapshot_time),
+                |_, _| true,
+                |canvas, sprite, x, y| {
+                    canvas.image.alpha_composite(
+                        sprite,
+                        py_round(x - sprite.w as f64 / 2.0),
+                        py_round(y - sprite.h as f64 / 2.0),
                     );
                 },
             );
-            if let (Some(position), Some(sprite)) = (
-                cursor.position_at(snapshot_time),
-                cursor.sprite_at(snapshot_time),
-            ) {
-                frame.alpha_composite(
-                    sprite,
-                    py_round(position[0] - sprite.w as f64 / 2.0),
-                    py_round(position[1] - sprite.h as f64 / 2.0),
-                );
-            }
         }
     }
 

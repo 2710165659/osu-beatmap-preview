@@ -202,6 +202,7 @@ pub struct RenderContext {
     /// 外部加载的 osu! 皮肤，为 None 时保持默认程序化渲染。
     pub custom_skin: Option<Arc<crate::skin::Skin>>,
     pub show_cursor: bool,
+    pub(super) cursor_particles: Option<super::autoplay::particles::Sources>,
 }
 
 impl RenderContext {
@@ -533,6 +534,9 @@ fn build_context(
         style,
         spinner_od,
         spinner_rate: mods.map_or(1.0, |mods| mods.speed_multiplier),
+        cursor_particles: style
+            .show_cursor
+            .then(|| super::autoplay::particles::Sources::new(beatmap, &hit_objects)),
         hit_objects,
         combo_info,
         follow_points,
@@ -614,6 +618,9 @@ pub fn build_replay_context(
         false,
     );
     // 几何已翻转和堆叠，渲染只应用难度与可见性，禁止再次变换物件或光标。
+    context.cursor_particles.get_or_insert_with(|| {
+        super::autoplay::particles::Sources::new(beatmap, &context.hit_objects)
+    });
     context.autoplay = None;
     context.flashlight = None;
     context.show_cursor = false;

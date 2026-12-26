@@ -64,12 +64,13 @@ fn draw_input(
             (input.keys & 16 != 0, "B3"),
         ],
     );
-    draw_cursor(image, context, visuals, input, time);
+    draw_cursor(image, context, gameplay, visuals, input, time);
 }
 
 fn draw_cursor(
     image: &mut impl OverlayCanvas,
     context: &RenderContext,
+    gameplay: &GameplayTimeline,
     visuals: &ReplayVisuals,
     input: crate::gameplay::InputSnapshot,
     time: f64,
@@ -81,8 +82,12 @@ fn draw_cursor(
     visuals.cursor.draw(
         image,
         time,
-        context.cursor_scale(),
+        context,
         position,
+        |id, time| {
+            let state = &gameplay.objects[id];
+            state.tracking_at(time) || state.spinning_at(time)
+        },
         |image, sprite, x, y| {
             image.shared_sprite(
                 sprite,
