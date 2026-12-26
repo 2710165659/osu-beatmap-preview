@@ -122,19 +122,22 @@ pub(super) fn map_mania(
     if usage.feedback() {
         mania.hit_0 = loader
             .animation_with_default(mania_cfg.and_then(|cfg| cfg.hit_0.as_deref()), "mania-hit0")
-            .or_else(|| common.hit_0.clone());
+            .or_else(|| common.hit_0.clone())
+            .or_else(|| loader.animation("hit0"));
         mania.hit_50 = loader
             .animation_with_default(
                 mania_cfg.and_then(|cfg| cfg.hit_50.as_deref()),
                 "mania-hit50",
             )
-            .or_else(|| common.hit_50.clone());
+            .or_else(|| common.hit_50.clone())
+            .or_else(|| loader.animation("hit50"));
         mania.hit_100 = loader
             .animation_with_default(
                 mania_cfg.and_then(|cfg| cfg.hit_100.as_deref()),
                 "mania-hit100",
             )
-            .or_else(|| common.hit_100.clone());
+            .or_else(|| common.hit_100.clone())
+            .or_else(|| loader.animation("hit100"));
         mania.hit_200 = loader.animation_with_default(
             mania_cfg.and_then(|cfg| cfg.hit_200.as_deref()),
             "mania-hit200",
@@ -144,13 +147,15 @@ pub(super) fn map_mania(
                 mania_cfg.and_then(|cfg| cfg.hit_300.as_deref()),
                 "mania-hit300",
             )
-            .or_else(|| common.hit_300.clone());
+            .or_else(|| common.hit_300.clone())
+            .or_else(|| loader.animation("hit300"));
         mania.hit_300g = loader
             .animation_with_default(
                 mania_cfg.and_then(|cfg| cfg.hit_300g.as_deref()),
                 "mania-hit300g",
             )
-            .or_else(|| common.hit_300g.clone());
+            .or_else(|| common.hit_300g.clone())
+            .or_else(|| loader.animation("hit300g"));
     }
     mania
 }

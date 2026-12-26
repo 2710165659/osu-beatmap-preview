@@ -343,3 +343,58 @@ fn standard_preview_crops_hd_follow_frames_and_loads_spinner_digits() {
     assert_eq!(&second.image.data[..4], &[255; 4]);
     assert!(skin.common.score_digits.digits[4].is_some());
 }
+
+#[test]
+fn replay_uses_mode_results_before_decoding_fallbacks_and_respects_empty_sprites() {
+    let mut user = textures(&[
+        "mania-hit300-0",
+        "hit100",
+        "ranking-SH-small@2x",
+        "Fonts/combo-1",
+        "Fonts/score-x",
+    ]);
+    user.insert(
+        "skin.ini",
+        b"[Fonts]\nComboPrefix: Fonts/combo\nScorePrefix: Fonts/score".to_vec(),
+    )
+    .unwrap();
+    user.insert("hit300-0.png", vec![1, 2, 3]).unwrap();
+    for mode in [GameMode::Mania, GameMode::Catch] {
+        let loaded = SkinTarget {
+            mode,
+            keys: 4,
+            stage_columns: 4,
+            ..STANDARD
+        }
+        .load(Some(&mut user), None, None, SkinUsage::Replay);
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        let skin = loaded.skin;
+        assert!(skin.common.ranks["SH"].is_2x);
+        assert!(
+            skin.common.combo_digits.digits[1].is_some() && skin.common.combo_digits.x.is_some()
+        );
+        assert!(skin.common.hit_100.is_none());
+        if mode == GameMode::Mania {
+            assert!(skin.mania.hit_300.is_some() && skin.mania.hit_100.is_some());
+        }
+    }
+}
+
+#[test]
+fn scorebar_preserves_top_left_offsets_and_nearly_transparent_frame_edges() {
+    for (x, y, expected) in [(60, 14, (62, 16)), (255, 127, (256, 128))] {
+        let mut source = MemorySkinSource::new();
+        let mut img = RgbaImage::new(256, 128);
+        img.put_pixel(x, y, image::Rgba([40, 40, 40, 1]));
+        let mut encoded = Cursor::new(Vec::new());
+        img.write_to(&mut encoded, ImageFormat::Png).unwrap();
+        source
+            .insert("scorebar-bg@2x.png", encoded.into_inner())
+            .unwrap();
+        let loaded = STANDARD.load(Some(&mut source), None, None, SkinUsage::Replay);
+        let bg = loaded.skin.common.scorebar_bg.unwrap();
+        assert!(bg.is_2x);
+        assert_eq!((bg.image.w, bg.image.h), expected);
+        assert_eq!(bg.image.get(x, y)[3], 1);
+    }
+}

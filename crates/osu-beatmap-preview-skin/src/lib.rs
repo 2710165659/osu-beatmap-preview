@@ -54,11 +54,17 @@ impl SkinTarget {
             0
         };
         let has_holds = mode == GameMode::Mania;
-        let has_spinner = mode == GameMode::Standard
-            && beatmap
+        let has_spinner = match mode {
+            GameMode::Standard => beatmap
                 .hit_objects
                 .as_standard()
-                .is_none_or(|objects| objects.iter().any(|o| o.hit_type & 8 != 0));
+                .is_none_or(|objects| objects.iter().any(|o| o.hit_type & 8 != 0)),
+            GameMode::Taiko => beatmap
+                .hit_objects
+                .as_taiko()
+                .is_none_or(|objects| objects.iter().any(|o| o.hit_type & 8 != 0)),
+            _ => false,
+        };
         Self {
             mode,
             keys,

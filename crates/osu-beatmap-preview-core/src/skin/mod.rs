@@ -28,18 +28,19 @@ pub struct SkinSprite {
     pub origin: SkinOrigin,
     pub is_2x: bool,
     pub(crate) transparent: bool,
+    pub(crate) top_padding: f32,
+    #[cfg(feature = "replay")]
+    glyph_bounds: OnceLock<[f32; 2]>,
     pub(crate) strips: Option<SpriteStrips>,
 }
 
 impl SkinSprite {
     pub fn new(image: Arc<Img>, is_2x: bool) -> Self {
         // 全透明贴图仍替代默认素材，但不需要注册纹理或提交命令。
-        let transparent = image
-            .data
-            .iter()
-            .skip(3)
-            .step_by(4)
-            .all(|&alpha| alpha == 0);
+        let first_pixel = image.data.chunks_exact(4).position(|pixel| pixel[3] != 0);
+        let transparent = first_pixel.is_none();
+        let top_padding = first_pixel.map_or(0.0, |i| (i / image.w as usize) as f32)
+            * if is_2x { 0.5 } else { 1.0 };
         // 超长 LN 贴图无法整张上传。各列及动画帧共享按需生成的分片，CPU 直接采样原图。
         let strips = (image.h > 8192).then(|| {
             (0..image.h.div_ceil(STRIP_HEIGHT))
@@ -52,7 +53,29 @@ impl SkinSprite {
             image,
             is_2x,
             transparent,
+            top_padding,
+            #[cfg(feature = "replay")]
+            glyph_bounds: OnceLock::new(),
         }
+    }
+
+    /// HUD 字形主体的上下边界。忽略淡光和阴影，只对参与排版的贴图计算一次。
+    #[cfg(feature = "replay")]
+    pub(crate) fn glyph_bounds(&self) -> [f32; 2] {
+        *self.glyph_bounds.get_or_init(|| {
+            let pixels = self.image.data.chunks_exact(4);
+            let ink = |pixel: &[u8]| pixel[3] >= 64;
+            let Some(first) = pixels.clone().position(ink) else {
+                return [0.0, self.logical_size()[1]];
+            };
+            let last = pixels.rev().position(ink).unwrap_or(0);
+            let width = self.image.w as usize;
+            let unit = if self.is_2x { 0.5 } else { 1.0 };
+            [
+                (first / width) as f32 * unit,
+                (self.image.h as usize - last / width) as f32 * unit,
+            ]
+        })
     }
 
     pub fn logical_size(&self) -> [f32; 2] {
@@ -101,7 +124,16 @@ impl SkinAnimation {
         default_fps: f64,
         mode: SkinAnimationMode,
     ) -> Option<&SkinSprite> {
-        let fps = self.fps.unwrap_or(default_fps);
+        self.frame_at_fps(time_ms, self.fps.unwrap_or(default_fps), mode)
+    }
+
+    /// 判定等使用模式固定帧率，独立于皮肤的 AnimationFramerate。
+    pub(crate) fn frame_at_fps(
+        &self,
+        time_ms: f64,
+        fps: f64,
+        mode: SkinAnimationMode,
+    ) -> Option<&SkinSprite> {
         if !fps.is_finite() || fps <= 0.0 {
             return self.frames.first();
         }
